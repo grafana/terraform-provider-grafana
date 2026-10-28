@@ -31,7 +31,7 @@ func TestAccTimeInterval(t *testing.T) {
 
 		// The Alertmanager config uses optimistic locking, so parallel writes get a 409.
 		terraformresource.Test(t, terraformresource.TestCase{
-			ProtoV5ProviderFactories: testutils.ProtoV5ProviderFactories,
+			ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
 			CheckDestroy:             testAccCheckTimeIntervalDestroy,
 			Steps: []terraformresource.TestStep{
 				{
@@ -70,7 +70,7 @@ func TestAccTimeInterval(t *testing.T) {
 
 		// The Alertmanager config uses optimistic locking, so parallel writes get a 409.
 		terraformresource.Test(t, terraformresource.TestCase{
-			ProtoV5ProviderFactories: testutils.ProtoV5ProviderFactories,
+			ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
 			CheckDestroy:             testAccCheckTimeIntervalDestroy,
 			Steps: []terraformresource.TestStep{
 				{
@@ -115,7 +115,7 @@ func TestAccTimeInterval(t *testing.T) {
 
 		// The Alertmanager config uses optimistic locking, so parallel writes get a 409.
 		terraformresource.Test(t, terraformresource.TestCase{
-			ProtoV5ProviderFactories: testutils.ProtoV5ProviderFactories,
+			ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
 			CheckDestroy:             testAccCheckTimeIntervalDestroy,
 			Steps: []terraformresource.TestStep{
 				{
@@ -147,7 +147,7 @@ func TestAccTimeInterval(t *testing.T) {
 
 		// The Alertmanager config uses optimistic locking, so parallel writes get a 409.
 		terraformresource.Test(t, terraformresource.TestCase{
-			ProtoV5ProviderFactories: testutils.ProtoV5ProviderFactories,
+			ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
 			CheckDestroy:             testAccCheckTimeIntervalDestroy,
 			Steps: []terraformresource.TestStep{
 				{
