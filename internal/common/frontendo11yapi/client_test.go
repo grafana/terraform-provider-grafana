@@ -597,6 +597,62 @@ func TestClient_FaroEndpointURL(t *testing.T) {
 		assert.Equal(t, "https://faro-api-prod-us-central-7.grafana.net/faro", url)
 	})
 
+	t.Run("returns exception URL for 'aws-ap-northeast-2-0' region", func(t *testing.T) {
+		c, err := frontendo11yapi.NewClient("", "grafana.net", "token", &http.Client{}, "ua", defaultHeaders)
+		require.NoError(t, err)
+
+		url := c.FaroEndpointURL("aws-ap-northeast-2-0", time.Now())
+		assert.Equal(t, "https://faro-api-prod-ap-northeast-1.aws-ap-northeast-2-0.grafana.net/faro", url)
+	})
+
+	t.Run("returns exception URL for 'aws-eu-west-3-0' region", func(t *testing.T) {
+		c, err := frontendo11yapi.NewClient("", "grafana.net", "token", &http.Client{}, "ua", defaultHeaders)
+		require.NoError(t, err)
+
+		url := c.FaroEndpointURL("aws-eu-west-3-0", time.Now())
+		assert.Equal(t, "https://faro-api-prod-eu-west-8.aws-eu-west-3-0.grafana.net/faro", url)
+	})
+
+	t.Run("returns exception URL for 'aws-eu-central-1-1' region", func(t *testing.T) {
+		c, err := frontendo11yapi.NewClient("", "grafana.net", "token", &http.Client{}, "ua", defaultHeaders)
+		require.NoError(t, err)
+
+		url := c.FaroEndpointURL("aws-eu-central-1-1", time.Now())
+		assert.Equal(t, "https://faro-api-prod-eu-west-7.aws-eu-central-1-1.grafana.net/faro", url)
+	})
+
+	t.Run("returns exception URL for 'aws-us-east-1-1' region", func(t *testing.T) {
+		c, err := frontendo11yapi.NewClient("", "grafana.net", "token", &http.Client{}, "ua", defaultHeaders)
+		require.NoError(t, err)
+
+		url := c.FaroEndpointURL("aws-us-east-1-1", time.Now())
+		assert.Equal(t, "https://faro-api-prod-us-east-4.aws-us-east-1-1.grafana.net/faro", url)
+	})
+
+	t.Run("returns exception URL for 'aws-us-east-1-2' region", func(t *testing.T) {
+		c, err := frontendo11yapi.NewClient("", "grafana.net", "token", &http.Client{}, "ua", defaultHeaders)
+		require.NoError(t, err)
+
+		url := c.FaroEndpointURL("aws-us-east-1-2", time.Now())
+		assert.Equal(t, "https://faro-api-prod-us-east-5.aws-us-east-1-2.grafana.net/faro", url)
+	})
+
+	t.Run("returns exception URL for 'aws-us-west-2-1' region", func(t *testing.T) {
+		c, err := frontendo11yapi.NewClient("", "grafana.net", "token", &http.Client{}, "ua", defaultHeaders)
+		require.NoError(t, err)
+
+		url := c.FaroEndpointURL("aws-us-west-2-1", time.Now())
+		assert.Equal(t, "https://faro-api-prod-us-west-1.aws-us-west-2-1.grafana.net/faro", url)
+	})
+
+	t.Run("returns exception URL for 'azure-malaysiawest-0' region", func(t *testing.T) {
+		c, err := frontendo11yapi.NewClient("", "grafana.net", "token", &http.Client{}, "ua", defaultHeaders)
+		require.NoError(t, err)
+
+		url := c.FaroEndpointURL("azure-malaysiawest-0", time.Now())
+		assert.Equal(t, "https://faro-api-prod-ap-southeast-3.azure-malaysiawest-0.grafana.net/faro", url)
+	})
+
 	t.Run("returns cutoff URL for 'prod-us-east-0' region when created after cutoff date", func(t *testing.T) {
 		c, err := frontendo11yapi.NewClient("", "grafana.net", "token", &http.Client{}, "ua", defaultHeaders)
 		require.NoError(t, err)

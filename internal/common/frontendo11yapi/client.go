@@ -94,11 +94,18 @@ func (c *Client) Host() string {
 // faroEndpointUrlsRegionExceptions contains hardcoded URLs for specific regions
 // TODO: make faroEndpointUrl visible in gcom response
 var faroEndpointUrlsRegionExceptions = map[string]string{
-	"au":               "https://faro-api-prod-au-southeast-0.grafana.net/faro",
-	"azure-uaenorth-0": "https://faro-api-prod-me-central-2.azure-uaenorth-0.grafana.net/faro",
-	"eu":               "https://faro-api-prod-eu-west-0.grafana.net/faro",
-	"us-azure":         "https://faro-api-prod-us-central-7.grafana.net/faro",
-	"us":               "https://faro-api-prod-us-central-0.grafana.net/faro",
+	"au":                   "https://faro-api-prod-au-southeast-0.grafana.net/faro",
+	"aws-ap-northeast-2-0": "https://faro-api-prod-ap-northeast-1.aws-ap-northeast-2-0.grafana.net/faro",
+	"aws-eu-central-1-1":   "https://faro-api-prod-eu-west-7.aws-eu-central-1-1.grafana.net/faro",
+	"aws-eu-west-3-0":      "https://faro-api-prod-eu-west-8.aws-eu-west-3-0.grafana.net/faro",
+	"aws-us-east-1-1":      "https://faro-api-prod-us-east-4.aws-us-east-1-1.grafana.net/faro",
+	"aws-us-east-1-2":      "https://faro-api-prod-us-east-5.aws-us-east-1-2.grafana.net/faro",
+	"aws-us-west-2-1":      "https://faro-api-prod-us-west-1.aws-us-west-2-1.grafana.net/faro",
+	"azure-malaysiawest-0": "https://faro-api-prod-ap-southeast-3.azure-malaysiawest-0.grafana.net/faro",
+	"azure-uaenorth-0":     "https://faro-api-prod-me-central-2.azure-uaenorth-0.grafana.net/faro",
+	"eu":                   "https://faro-api-prod-eu-west-0.grafana.net/faro",
+	"us-azure":             "https://faro-api-prod-us-central-7.grafana.net/faro",
+	"us":                   "https://faro-api-prod-us-central-0.grafana.net/faro",
 }
 
 type faroEndpointURLRegionCutoff struct {
