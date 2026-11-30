@@ -96,7 +96,7 @@ resource "grafana_apps_notifications_templategroup_v1beta1" "greeting" {
     title = "Greeting"
 
     content = trimspace(<<-EOT
-      
+      {{ define "greeting" }}Hello{{ end }}
     EOT
     )
   }
