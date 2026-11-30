@@ -11,7 +11,7 @@ require (
 	github.com/go-openapi/runtime/server-middleware v0.33.3
 	github.com/go-openapi/strfmt v0.27.3
 	github.com/google/uuid v1.6.0
-	github.com/grafana/amixr-api-go-client v0.0.35
+	github.com/grafana/amixr-api-go-client v0.0.36
 	github.com/grafana/authlib/claims v0.0.0-20250120084028-e3328c576437
 	github.com/grafana/authlib/types v0.0.0-20261020151310-7a9be4c0c1c3
 	github.com/grafana/fleet-management-api v1.2.0
@@ -31,7 +31,7 @@ require (
 	github.com/grafana/k6-cloud-openapi-client-go v0.0.3-0.20260625132134-c48eae4f9a18
 	github.com/grafana/machine-learning-go-client v0.8.2
 	github.com/grafana/river v0.3.0
-	github.com/grafana/slo-openapi-client/go/slo v0.0.0-20260730190738-75fe08b09d87
+	github.com/grafana/slo-openapi-client/go/slo v0.0.0-20261112195329-21f869ea4eb7
 	github.com/grafana/synthetic-monitoring-agent v0.62.0
 	github.com/grafana/synthetic-monitoring-api-go-client v0.20.5
 	github.com/hashicorp/go-cleanhttp v0.5.2
