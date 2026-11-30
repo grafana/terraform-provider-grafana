@@ -95,3 +95,53 @@ func copyIntegrationConfig(base map[string]any) map[string]any {
 	}
 	return config
 }
+
+func TestIntegrationAcknowledgeTimeoutUpdateBehavior(t *testing.T) {
+	t.Parallel()
+
+	schemaMap := resourceIntegration().Schema.Schema
+	baseConfig := map[string]any{
+		"name":          "test-integration",
+		"type":          "webhook",
+		"default_route": []any{map[string]any{}},
+	}
+
+	t.Run("set_timeout_is_sent", func(t *testing.T) {
+		t.Parallel()
+
+		config := copyIntegrationConfig(baseConfig)
+		config["acknowledge_timeout"] = 1800
+		d := schema.TestResourceDataRaw(t, schemaMap, config)
+
+		updateOptions := buildIntegrationUpdateOptions(d)
+
+		require.NotNil(t, updateOptions.AcknowledgeTimeout)
+		require.NotNil(t, *updateOptions.AcknowledgeTimeout)
+		require.Equal(t, 1800, **updateOptions.AcknowledgeTimeout)
+	})
+
+	t.Run("omitted_timeout_is_sent_as_null_to_turn_it_off", func(t *testing.T) {
+		t.Parallel()
+
+		d := schema.TestResourceDataRaw(t, schemaMap, copyIntegrationConfig(baseConfig))
+
+		updateOptions := buildIntegrationUpdateOptions(d)
+
+		require.NotNil(t, updateOptions.AcknowledgeTimeout, "the field must be sent, so removing it from the config clears it on the server")
+		require.Nil(t, *updateOptions.AcknowledgeTimeout)
+	})
+
+	t.Run("out_of_range_values_are_rejected", func(t *testing.T) {
+		t.Parallel()
+
+		validate := schemaMap["acknowledge_timeout"].ValidateFunc
+		for _, v := range []int{59, 86401} {
+			_, errs := validate(v, "acknowledge_timeout")
+			require.NotEmpty(t, errs, "expected %d to be rejected", v)
+		}
+		for _, v := range []int{60, 2700, 86400} {
+			_, errs := validate(v, "acknowledge_timeout")
+			require.Empty(t, errs, "expected %d to be accepted", v)
+		}
+	})
+}
