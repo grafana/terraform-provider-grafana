@@ -271,8 +271,7 @@ func resourceIntegration() *common.Resource {
 				ValidateFunc: validation.IntBetween(acknowledgeTimeoutMin, acknowledgeTimeoutMax),
 				Description: fmt.Sprintf(
 					"Seconds (%d-%d) after a user acknowledges an alert group before it's unacknowledged and escalation starts again. "+
-						"Acknowledgements from the alert source are not affected. When set, it replaces the organization-wide Slack "+
-						"\"unacknowledge if no response\" setting for this integration's alert groups. Omit it to turn the timeout off.",
+						"Only applies to acknowledgements by users, not to acknowledgements from the alert source. Omit it to turn the timeout off.",
 					acknowledgeTimeoutMin, acknowledgeTimeoutMax,
 				),
 			},
