@@ -48,6 +48,14 @@ func privateConnectivityArrayDescription(prefix, service string) *schema.Schema 
 		))
 }
 
+func privateConnectivityServiceAttachmentDescription(service string) *schema.Schema {
+	return common.ComputedStringWithDescription(
+		fmt.Sprintf(
+			"GCP Private Service Connect service attachment URI for %s (only for GCP stacks). Use it as the forwarding rule target.",
+			service,
+		))
+}
+
 func ipAllowListCNAMEDescription(service string) *schema.Schema {
 	return common.ComputedStringWithDescription(
 		fmt.Sprintf(
@@ -195,6 +203,7 @@ Required access policy scopes:
 			"prometheus_status":                                          common.ComputedStringWithDescription("Prometheus status for this instance."),
 			"prometheus_private_connectivity_info_private_dns":           privateConnectivityDescription("Private DNS", "Prometheus"),
 			"prometheus_private_connectivity_info_service_name":          privateConnectivityDescription("Service Name", "Prometheus"),
+			"prometheus_private_connectivity_info_service_attachment":    privateConnectivityServiceAttachmentDescription("Prometheus"),
 			"prometheus_private_connectivity_info_regions":               privateConnectivityArrayDescription("Regions", "Prometheus"),
 			"prometheus_private_connectivity_info_availability_zones":    privateConnectivityArrayDescription("Availability Zones", "Prometheus"),
 			"prometheus_private_connectivity_info_availability_zone_ids": privateConnectivityArrayDescription("Availability Zone IDs", "Prometheus"),
@@ -222,6 +231,7 @@ Required access policy scopes:
 			"logs_status":  common.ComputedString(),
 			"logs_private_connectivity_info_private_dns":           privateConnectivityDescription("Private DNS", "Logs"),
 			"logs_private_connectivity_info_service_name":          privateConnectivityDescription("Service Name", "Logs"),
+			"logs_private_connectivity_info_service_attachment":    privateConnectivityServiceAttachmentDescription("Logs"),
 			"logs_private_connectivity_info_regions":               privateConnectivityArrayDescription("Regions", "Logs"),
 			"logs_private_connectivity_info_availability_zones":    privateConnectivityArrayDescription("Availability Zones", "Logs"),
 			"logs_private_connectivity_info_availability_zone_ids": privateConnectivityArrayDescription("Availability Zone IDs", "Logs"),
@@ -235,6 +245,7 @@ Required access policy scopes:
 			"traces_status":  common.ComputedString(),
 			"traces_private_connectivity_info_private_dns":           privateConnectivityDescription("Private DNS", "Traces"),
 			"traces_private_connectivity_info_service_name":          privateConnectivityDescription("Service Name", "Traces"),
+			"traces_private_connectivity_info_service_attachment":    privateConnectivityServiceAttachmentDescription("Traces"),
 			"traces_private_connectivity_info_regions":               privateConnectivityArrayDescription("Regions", "Traces"),
 			"traces_private_connectivity_info_availability_zones":    privateConnectivityArrayDescription("Availability Zones", "Traces"),
 			"traces_private_connectivity_info_availability_zone_ids": privateConnectivityArrayDescription("Availability Zone IDs", "Traces"),
@@ -248,6 +259,7 @@ Required access policy scopes:
 			"profiles_status":  common.ComputedString(),
 			"profiles_private_connectivity_info_private_dns":           privateConnectivityDescription("Private DNS", "Profiles"),
 			"profiles_private_connectivity_info_service_name":          privateConnectivityDescription("Service Name", "Profiles"),
+			"profiles_private_connectivity_info_service_attachment":    privateConnectivityServiceAttachmentDescription("Profiles"),
 			"profiles_private_connectivity_info_regions":               privateConnectivityArrayDescription("Regions", "Profiles"),
 			"profiles_private_connectivity_info_availability_zones":    privateConnectivityArrayDescription("Availability Zones", "Profiles"),
 			"profiles_private_connectivity_info_availability_zone_ids": privateConnectivityArrayDescription("Availability Zone IDs", "Profiles"),
@@ -261,6 +273,7 @@ Required access policy scopes:
 			"graphite_status":  common.ComputedString(),
 			"graphite_private_connectivity_info_private_dns":           privateConnectivityDescription("Private DNS", "Graphite"),
 			"graphite_private_connectivity_info_service_name":          privateConnectivityDescription("Service Name", "Graphite"),
+			"graphite_private_connectivity_info_service_attachment":    privateConnectivityServiceAttachmentDescription("Graphite"),
 			"graphite_private_connectivity_info_regions":               privateConnectivityArrayDescription("Regions", "Graphite"),
 			"graphite_private_connectivity_info_availability_zones":    privateConnectivityArrayDescription("Availability Zones", "Graphite"),
 			"graphite_private_connectivity_info_availability_zone_ids": privateConnectivityArrayDescription("Availability Zone IDs", "Graphite"),
@@ -274,6 +287,7 @@ Required access policy scopes:
 			"fleet_management_status":                                          common.ComputedStringWithDescription("Status of the Fleet Management instance configured for this stack."),
 			"fleet_management_private_connectivity_info_private_dns":           privateConnectivityDescription("Private DNS", "Fleet Management"),
 			"fleet_management_private_connectivity_info_service_name":          privateConnectivityDescription("Service Name", "Fleet Management"),
+			"fleet_management_private_connectivity_info_service_attachment":    privateConnectivityServiceAttachmentDescription("Fleet Management"),
 			"fleet_management_private_connectivity_info_regions":               privateConnectivityArrayDescription("Regions", "Fleet Management"),
 			"fleet_management_private_connectivity_info_availability_zones":    privateConnectivityArrayDescription("Availability Zones", "Fleet Management"),
 			"fleet_management_private_connectivity_info_availability_zone_ids": privateConnectivityArrayDescription("Availability Zone IDs", "Fleet Management"),
@@ -288,6 +302,7 @@ Required access policy scopes:
 			"otlp_url":            common.ComputedStringWithDescription("Base URL of the OTLP instance configured for this stack. The username is the stack's ID (`id` attribute of this resource). See https://grafana.com/docs/grafana-cloud/send-data/otlp/send-data-otlp/ for docs on how to use this."),
 			"otlp_private_connectivity_info_private_dns":           privateConnectivityDescription("Private DNS", "OTLP"),
 			"otlp_private_connectivity_info_service_name":          privateConnectivityDescription("Service Name", "OTLP"),
+			"otlp_private_connectivity_info_service_attachment":    privateConnectivityServiceAttachmentDescription("OTLP"),
 			"otlp_private_connectivity_info_regions":               privateConnectivityArrayDescription("Regions", "OTLP"),
 			"otlp_private_connectivity_info_availability_zones":    privateConnectivityArrayDescription("Availability Zones", "OTLP"),
 			"otlp_private_connectivity_info_availability_zone_ids": privateConnectivityArrayDescription("Availability Zone IDs", "OTLP"),
@@ -295,11 +310,13 @@ Required access policy scopes:
 			// pdc
 			"pdc_api_private_connectivity_info_private_dns":               privateConnectivityDescription("Private DNS", "PDC's API"),
 			"pdc_api_private_connectivity_info_service_name":              privateConnectivityDescription("Service Name", "PDC's API"),
+			"pdc_api_private_connectivity_info_service_attachment":        privateConnectivityServiceAttachmentDescription("PDC's API"),
 			"pdc_api_private_connectivity_info_regions":                   privateConnectivityArrayDescription("Regions", "PDC's API"),
 			"pdc_api_private_connectivity_info_availability_zones":        privateConnectivityArrayDescription("Availability Zones", "PDC's API"),
 			"pdc_api_private_connectivity_info_availability_zone_ids":     privateConnectivityArrayDescription("Availability Zone IDs", "PDC's API"),
 			"pdc_gateway_private_connectivity_info_private_dns":           privateConnectivityDescription("Private DNS", "PDC's Gateway"),
 			"pdc_gateway_private_connectivity_info_service_name":          privateConnectivityDescription("Service Name", "PDC's Gateway"),
+			"pdc_gateway_private_connectivity_info_service_attachment":    privateConnectivityServiceAttachmentDescription("PDC's Gateway"),
 			"pdc_gateway_private_connectivity_info_regions":               privateConnectivityArrayDescription("Regions", "PDC's Gateway"),
 			"pdc_gateway_private_connectivity_info_availability_zones":    privateConnectivityArrayDescription("Availability Zones", "PDC's Gateway"),
 			"pdc_gateway_private_connectivity_info_availability_zone_ids": privateConnectivityArrayDescription("Availability Zone IDs", "PDC's Gateway"),
@@ -836,6 +853,7 @@ func addPrivateConnectivityInfo(d *schema.ResourceData, preffix string, info *gc
 	}
 	d.Set(fmt.Sprintf("%s_private_connectivity_info_private_dns", preffix), info.GetPrivateDNS())
 	d.Set(fmt.Sprintf("%s_private_connectivity_info_service_name", preffix), info.GetServiceName())
+	d.Set(fmt.Sprintf("%s_private_connectivity_info_service_attachment", preffix), info.GetServiceAttachment())
 	d.Set(fmt.Sprintf("%s_private_connectivity_info_regions", preffix), stringSliceOrEmpty(info.Regions))
 	d.Set(fmt.Sprintf("%s_private_connectivity_info_availability_zones", preffix), stringSliceOrEmpty(info.AvailabilityZones))
 	d.Set(fmt.Sprintf("%s_private_connectivity_info_availability_zone_ids", preffix), stringSliceOrEmpty(info.AvailabilityZoneIds))
