@@ -131,6 +131,19 @@ func TestIntegrationAcknowledgeTimeoutUpdateBehavior(t *testing.T) {
 		require.Nil(t, *updateOptions.AcknowledgeTimeout)
 	})
 
+	t.Run("zero_timeout_is_sent_as_null_to_turn_it_off", func(t *testing.T) {
+		t.Parallel()
+
+		config := copyIntegrationConfig(baseConfig)
+		config["acknowledge_timeout"] = 0
+		d := schema.TestResourceDataRaw(t, schemaMap, config)
+
+		updateOptions := buildIntegrationUpdateOptions(d)
+
+		require.NotNil(t, updateOptions.AcknowledgeTimeout)
+		require.Nil(t, *updateOptions.AcknowledgeTimeout)
+	})
+
 	t.Run("out_of_range_values_are_rejected", func(t *testing.T) {
 		t.Parallel()
 
@@ -139,7 +152,7 @@ func TestIntegrationAcknowledgeTimeoutUpdateBehavior(t *testing.T) {
 			_, errs := validate(v, "acknowledge_timeout")
 			require.NotEmpty(t, errs, "expected %d to be rejected", v)
 		}
-		for _, v := range []int{60, 2700, 86400} {
+		for _, v := range []int{0, 60, 2700, 86400} {
 			_, errs := validate(v, "acknowledge_timeout")
 			require.Empty(t, errs, "expected %d to be accepted", v)
 		}

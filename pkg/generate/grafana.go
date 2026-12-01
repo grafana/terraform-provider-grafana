@@ -95,6 +95,7 @@ func generateGrafanaResources(ctx context.Context, cfg *Config, stack stack, gen
 		stripDefaultsExtraFields["org_id"] = `"1"` // Remove org_id if it's the default
 	}
 	stripDefaultsExtraFields["missing_series_evals_to_resolve"] = "0" // Remove missing_series_evals_to_resolve if it's the default
+	stripDefaultsExtraFields["acknowledge_timeout"] = "0"             // Remove grafana_oncall_integration acknowledge_timeout if it's off
 
 	plannedState, err := getPlannedState(ctx, cfg)
 	if err != nil {
