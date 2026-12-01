@@ -148,11 +148,11 @@ func TestIntegrationAcknowledgeTimeoutUpdateBehavior(t *testing.T) {
 		t.Parallel()
 
 		validate := schemaMap["acknowledge_timeout"].ValidateFunc
-		for _, v := range []int{59, 86401} {
+		for _, v := range []int{0, 59, 86401} {
 			_, errs := validate(v, "acknowledge_timeout")
 			require.NotEmpty(t, errs, "expected %d to be rejected", v)
 		}
-		for _, v := range []int{0, 60, 2700, 86400} {
+		for _, v := range []int{60, 2700, 86400} {
 			_, errs := validate(v, "acknowledge_timeout")
 			require.Empty(t, errs, "expected %d to be accepted", v)
 		}
