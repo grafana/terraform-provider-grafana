@@ -12,10 +12,13 @@ import (
 
 var Resources = []*common.Resource{
 	makeResourceTermsAcceptance(),
+	makeResourceWatcher().WithLister(listWatcherIDs),
+	makeResourceWatcherCalibration(),
 	makeResourceRule().WithLister(listRuleIDs),
 	makeResourceSkill().WithLister(listSkillIDs),
 	makeResourceQuickstart().WithLister(listQuickstartIDs),
 	makeResourceMCPServer().WithLister(listMCPServerIDs),
+	makeResourceAutomation().WithLister(listAutomationIDs),
 }
 
 func withClientForResource(req resource.ConfigureRequest, resp *resource.ConfigureResponse) (*assistantapi.Client, error) {
