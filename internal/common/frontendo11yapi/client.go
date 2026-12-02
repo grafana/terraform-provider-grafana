@@ -197,6 +197,10 @@ func (c *Client) UpdateAppDatasource(ctx context.Context, baseURL string, stackI
 	path := fmt.Sprintf("%s/app/%d/datasource", pathPrefix, appID)
 	var resp appDatasource
 	err := c.doAPIRequest(ctx, baseURL, stackID, http.MethodPut, path, appDatasource{Datasource: datasource}, &resp)
+	var apiErr *APIError
+	if errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusBadRequest && apiErr.Message == datasourceUpdatesDisabledMessage {
+		return "", fmt.Errorf("failed to update faro app datasource id=%d: %w", appID, ErrDatasourceUpdatesDisabled)
+	}
 	if errors.Is(err, ErrNotFound) {
 		return "", fmt.Errorf("failed to update faro app datasource id=%d: %w (the app does not exist, or the datasource endpoint is not available for this stack yet)", appID, err)
 	}
@@ -218,7 +222,23 @@ func (c *Client) DeleteApp(ctx context.Context, baseURL string, stackID int64, a
 var (
 	ErrNotFound     = fmt.Errorf("not found")
 	ErrUnauthorized = fmt.Errorf("request not authorized for stack")
+	// ErrDatasourceUpdatesDisabled is returned by UpdateAppDatasource when the API has
+	// datasource changes switched off for the stack's region.
+	ErrDatasourceUpdatesDisabled = errors.New("app datasource updates are not enabled for this stack")
 )
+
+// datasourceUpdatesDisabledMessage is the API's error message while datasource updates are switched off.
+const datasourceUpdatesDisabledMessage = "app datasource updates are disabled"
+
+// APIError is an error response from the API that carried a message.
+type APIError struct {
+	StatusCode int
+	Message    string
+}
+
+func (e *APIError) Error() string {
+	return fmt.Sprintf("status: %d: %s", e.StatusCode, e.Message)
+}
 
 func (c *Client) doAPIRequest(ctx context.Context, rawURL string, stackID int64, method string, path string, body any, responseData any) error {
 	parsedURL, err := url.Parse(rawURL)
@@ -270,7 +290,7 @@ func (c *Client) doAPIRequest(ctx context.Context, rawURL string, stackID int64,
 			Error string `json:"error"`
 		}
 		if json.Unmarshal(bodyContents, &apiErr) == nil && apiErr.Error != "" {
-			return fmt.Errorf("status: %d: %s", resp.StatusCode, apiErr.Error)
+			return &APIError{StatusCode: resp.StatusCode, Message: apiErr.Error}
 		}
 		return fmt.Errorf("status: %d", resp.StatusCode)
 	case responseData == nil || resp.StatusCode == http.StatusNoContent:
