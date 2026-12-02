@@ -39,7 +39,7 @@ jobs:
       # a third arrival cancels the second. Turnstyle polls the API and waits
       # for earlier runs of the same job to finish, so no run is dropped.
       - name: Wait for earlier cloud runs
-        uses: softprops/turnstyle@3805450be63b8c80577dc253e8c17e9132036df4 # v3.3.3
+        uses: softprops/turnstyle@ec9869921df7799d5afea364f4026770f3760342 # v3.3.5
         with:
           job-to-wait-for: cloud
           poll-interval-seconds: 30
