@@ -23,6 +23,7 @@ var privateConnectivityPrefixes = []string{
 }
 
 var privateConnectivityListSuffixes = []string{
+	"domain_names",
 	"regions",
 	"availability_zones",
 	"availability_zone_ids",
@@ -101,6 +102,7 @@ func TestUnitFlattenStack_StackConnectionsV1(t *testing.T) {
 					PrivateDNS:        common.Ref("prom-private.example.net"),
 					ServiceName:       common.Ref("com.amazonaws.vpce.eu-west-1.vpce-svc-prom"),
 					ServiceAttachment: common.Ref("projects/grafanalabs-global/regions/europe-west1/serviceAttachments/prod-eu-west-0-psc-cortex-prod-01"),
+					DomainNames:       []string{"prom-private.example.net"},
 					Regions:           []string{"eu-west-1"},
 				},
 			},
@@ -164,6 +166,7 @@ func TestUnitFlattenStack_StackConnectionsV1(t *testing.T) {
 	requireStringAttr(t, d, "prometheus_private_connectivity_info_private_dns", "prom-private.example.net")
 	requireStringAttr(t, d, "prometheus_private_connectivity_info_service_name", "com.amazonaws.vpce.eu-west-1.vpce-svc-prom")
 	requireStringAttr(t, d, "prometheus_private_connectivity_info_service_attachment", "projects/grafanalabs-global/regions/europe-west1/serviceAttachments/prod-eu-west-0-psc-cortex-prod-01")
+	requireStringSliceAttr(t, d, "prometheus_private_connectivity_info_domain_names", []string{"prom-private.example.net"})
 	requireStringSliceAttr(t, d, "prometheus_private_connectivity_info_regions", []string{"eu-west-1"})
 	requireEmptyPrivateConnectivityListsInState(t, d, "prometheus", "availability_zones", "availability_zone_ids")
 	requireStringAttr(t, d, "alertmanager_ip_allow_list_cname", "alerts.example.net")

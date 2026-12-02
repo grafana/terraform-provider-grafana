@@ -63,6 +63,7 @@ resource "grafana_cloud_stack" "test" {
 - `fleet_management_name` (String) Name of the Fleet Management instance configured for this stack.
 - `fleet_management_private_connectivity_info_availability_zone_ids` (List of String) Availability Zone IDs for Fleet Management when using AWS PrivateLink (only for AWS stacks)
 - `fleet_management_private_connectivity_info_availability_zones` (List of String) Availability Zones for Fleet Management when using AWS PrivateLink (only for AWS stacks)
+- `fleet_management_private_connectivity_info_domain_names` (List of String) GCP Private Service Connect domain names for Fleet Management (only for GCP stacks).
 - `fleet_management_private_connectivity_info_private_dns` (String) Private DNS for Fleet Management when using AWS PrivateLink (only for AWS stacks)
 - `fleet_management_private_connectivity_info_regions` (List of String) Regions for Fleet Management when using AWS PrivateLink (only for AWS stacks)
 - `fleet_management_private_connectivity_info_service_attachment` (String) GCP Private Service Connect service attachment URI for Fleet Management (only for GCP stacks). Use it as the forwarding rule target.
@@ -77,6 +78,7 @@ resource "grafana_cloud_stack" "test" {
 - `graphite_name` (String)
 - `graphite_private_connectivity_info_availability_zone_ids` (List of String) Availability Zone IDs for Graphite when using AWS PrivateLink (only for AWS stacks)
 - `graphite_private_connectivity_info_availability_zones` (List of String) Availability Zones for Graphite when using AWS PrivateLink (only for AWS stacks)
+- `graphite_private_connectivity_info_domain_names` (List of String) GCP Private Service Connect domain names for Graphite (only for GCP stacks).
 - `graphite_private_connectivity_info_private_dns` (String) Private DNS for Graphite when using AWS PrivateLink (only for AWS stacks)
 - `graphite_private_connectivity_info_regions` (List of String) Regions for Graphite when using AWS PrivateLink (only for AWS stacks)
 - `graphite_private_connectivity_info_service_attachment` (String) GCP Private Service Connect service attachment URI for Graphite (only for GCP stacks). Use it as the forwarding rule target.
@@ -91,6 +93,7 @@ resource "grafana_cloud_stack" "test" {
 - `logs_name` (String)
 - `logs_private_connectivity_info_availability_zone_ids` (List of String) Availability Zone IDs for Logs when using AWS PrivateLink (only for AWS stacks)
 - `logs_private_connectivity_info_availability_zones` (List of String) Availability Zones for Logs when using AWS PrivateLink (only for AWS stacks)
+- `logs_private_connectivity_info_domain_names` (List of String) GCP Private Service Connect domain names for Logs (only for GCP stacks).
 - `logs_private_connectivity_info_private_dns` (String) Private DNS for Logs when using AWS PrivateLink (only for AWS stacks)
 - `logs_private_connectivity_info_regions` (List of String) Regions for Logs when using AWS PrivateLink (only for AWS stacks)
 - `logs_private_connectivity_info_service_attachment` (String) GCP Private Service Connect service attachment URI for Logs (only for GCP stacks). Use it as the forwarding rule target.
@@ -104,6 +107,7 @@ resource "grafana_cloud_stack" "test" {
 - `org_slug` (String) Organization slug to assign to this stack.
 - `otlp_private_connectivity_info_availability_zone_ids` (List of String) Availability Zone IDs for OTLP when using AWS PrivateLink (only for AWS stacks)
 - `otlp_private_connectivity_info_availability_zones` (List of String) Availability Zones for OTLP when using AWS PrivateLink (only for AWS stacks)
+- `otlp_private_connectivity_info_domain_names` (List of String) GCP Private Service Connect domain names for OTLP (only for GCP stacks).
 - `otlp_private_connectivity_info_private_dns` (String) Private DNS for OTLP when using AWS PrivateLink (only for AWS stacks)
 - `otlp_private_connectivity_info_regions` (List of String) Regions for OTLP when using AWS PrivateLink (only for AWS stacks)
 - `otlp_private_connectivity_info_service_attachment` (String) GCP Private Service Connect service attachment URI for OTLP (only for GCP stacks). Use it as the forwarding rule target.
@@ -111,12 +115,14 @@ resource "grafana_cloud_stack" "test" {
 - `otlp_url` (String) Base URL of the OTLP instance configured for this stack. The username is the stack's ID (`id` attribute of this resource). See https://grafana.com/docs/grafana-cloud/send-data/otlp/send-data-otlp/ for docs on how to use this.
 - `pdc_api_private_connectivity_info_availability_zone_ids` (List of String) Availability Zone IDs for PDC's API when using AWS PrivateLink (only for AWS stacks)
 - `pdc_api_private_connectivity_info_availability_zones` (List of String) Availability Zones for PDC's API when using AWS PrivateLink (only for AWS stacks)
+- `pdc_api_private_connectivity_info_domain_names` (List of String) GCP Private Service Connect domain names for PDC's API (only for GCP stacks).
 - `pdc_api_private_connectivity_info_private_dns` (String) Private DNS for PDC's API when using AWS PrivateLink (only for AWS stacks)
 - `pdc_api_private_connectivity_info_regions` (List of String) Regions for PDC's API when using AWS PrivateLink (only for AWS stacks)
 - `pdc_api_private_connectivity_info_service_attachment` (String) GCP Private Service Connect service attachment URI for PDC's API (only for GCP stacks). Use it as the forwarding rule target.
 - `pdc_api_private_connectivity_info_service_name` (String) Service Name for PDC's API when using AWS PrivateLink (only for AWS stacks)
 - `pdc_gateway_private_connectivity_info_availability_zone_ids` (List of String) Availability Zone IDs for PDC's Gateway when using AWS PrivateLink (only for AWS stacks)
 - `pdc_gateway_private_connectivity_info_availability_zones` (List of String) Availability Zones for PDC's Gateway when using AWS PrivateLink (only for AWS stacks)
+- `pdc_gateway_private_connectivity_info_domain_names` (List of String) GCP Private Service Connect domain names for PDC's Gateway (only for GCP stacks).
 - `pdc_gateway_private_connectivity_info_private_dns` (String) Private DNS for PDC's Gateway when using AWS PrivateLink (only for AWS stacks)
 - `pdc_gateway_private_connectivity_info_regions` (List of String) Regions for PDC's Gateway when using AWS PrivateLink (only for AWS stacks)
 - `pdc_gateway_private_connectivity_info_service_attachment` (String) GCP Private Service Connect service attachment URI for PDC's Gateway (only for GCP stacks). Use it as the forwarding rule target.
@@ -126,6 +132,7 @@ resource "grafana_cloud_stack" "test" {
 - `profiles_name` (String)
 - `profiles_private_connectivity_info_availability_zone_ids` (List of String) Availability Zone IDs for Profiles when using AWS PrivateLink (only for AWS stacks)
 - `profiles_private_connectivity_info_availability_zones` (List of String) Availability Zones for Profiles when using AWS PrivateLink (only for AWS stacks)
+- `profiles_private_connectivity_info_domain_names` (List of String) GCP Private Service Connect domain names for Profiles (only for GCP stacks).
 - `profiles_private_connectivity_info_private_dns` (String) Private DNS for Profiles when using AWS PrivateLink (only for AWS stacks)
 - `profiles_private_connectivity_info_regions` (List of String) Regions for Profiles when using AWS PrivateLink (only for AWS stacks)
 - `profiles_private_connectivity_info_service_attachment` (String) GCP Private Service Connect service attachment URI for Profiles (only for GCP stacks). Use it as the forwarding rule target.
@@ -138,6 +145,7 @@ resource "grafana_cloud_stack" "test" {
 - `prometheus_name` (String) Prometheus name for this instance.
 - `prometheus_private_connectivity_info_availability_zone_ids` (List of String) Availability Zone IDs for Prometheus when using AWS PrivateLink (only for AWS stacks)
 - `prometheus_private_connectivity_info_availability_zones` (List of String) Availability Zones for Prometheus when using AWS PrivateLink (only for AWS stacks)
+- `prometheus_private_connectivity_info_domain_names` (List of String) GCP Private Service Connect domain names for Prometheus (only for GCP stacks).
 - `prometheus_private_connectivity_info_private_dns` (String) Private DNS for Prometheus when using AWS PrivateLink (only for AWS stacks)
 - `prometheus_private_connectivity_info_regions` (List of String) Regions for Prometheus when using AWS PrivateLink (only for AWS stacks)
 - `prometheus_private_connectivity_info_service_attachment` (String) GCP Private Service Connect service attachment URI for Prometheus (only for GCP stacks). Use it as the forwarding rule target.
@@ -154,6 +162,7 @@ resource "grafana_cloud_stack" "test" {
 - `traces_name` (String)
 - `traces_private_connectivity_info_availability_zone_ids` (List of String) Availability Zone IDs for Traces when using AWS PrivateLink (only for AWS stacks)
 - `traces_private_connectivity_info_availability_zones` (List of String) Availability Zones for Traces when using AWS PrivateLink (only for AWS stacks)
+- `traces_private_connectivity_info_domain_names` (List of String) GCP Private Service Connect domain names for Traces (only for GCP stacks).
 - `traces_private_connectivity_info_private_dns` (String) Private DNS for Traces when using AWS PrivateLink (only for AWS stacks)
 - `traces_private_connectivity_info_regions` (List of String) Regions for Traces when using AWS PrivateLink (only for AWS stacks)
 - `traces_private_connectivity_info_service_attachment` (String) GCP Private Service Connect service attachment URI for Traces (only for GCP stacks). Use it as the forwarding rule target.
