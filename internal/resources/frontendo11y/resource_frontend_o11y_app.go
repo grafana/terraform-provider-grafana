@@ -154,6 +154,10 @@ func (r *resourceFrontendO11yApp) setDatasourceIfChanged(ctx context.Context, ba
 	if err != nil {
 		return err
 	}
+	if datasource == "" {
+		// The endpoint answered success without echoing the value; it stored what we sent.
+		datasource = desired.ValueString()
+	}
 	state.Datasource = types.StringValue(datasource)
 	return nil
 }
@@ -334,6 +338,9 @@ func (r *resourceFrontendO11yApp) Update(ctx context.Context, req resource.Updat
 	resp.Diagnostics.Append(diags...)
 
 	if err := r.setDatasourceIfChanged(ctx, faroEndpointURL, &appTFState, dataTF.Datasource); err != nil {
+		// The general update succeeded; record it with the datasource the API still holds,
+		// rather than leaving the planned datasource in state.
+		resp.State.Set(ctx, appTFState)
 		resp.Diagnostics.AddError("failed to update frontend o11y app datasource", err.Error())
 		return
 	}

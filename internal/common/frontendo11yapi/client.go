@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -196,6 +197,9 @@ func (c *Client) UpdateAppDatasource(ctx context.Context, baseURL string, stackI
 	path := fmt.Sprintf("%s/app/%d/datasource", pathPrefix, appID)
 	var resp appDatasource
 	err := c.doAPIRequest(ctx, baseURL, stackID, http.MethodPut, path, appDatasource{Datasource: datasource}, &resp)
+	if errors.Is(err, ErrNotFound) {
+		return "", fmt.Errorf("failed to update faro app datasource id=%d: %w (the app does not exist, or the datasource endpoint is not available for this stack yet)", appID, err)
+	}
 	if err != nil {
 		return "", fmt.Errorf("failed to update faro app datasource id=%d: %w", appID, err)
 	}
