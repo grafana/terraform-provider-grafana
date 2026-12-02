@@ -19,6 +19,7 @@ type FrontendO11yAppTFModel struct {
 	ExtraLogAtrributes types.Map    `tfsdk:"extra_log_attributes"`
 	Settings           types.Map    `tfsdk:"settings"`
 	CollectorEndpoint  types.String `tfsdk:"collector_endpoint"`
+	Datasource         types.String `tfsdk:"datasource"`
 }
 
 // toClientModel converts a FrontendO11yAppTFModel instance to a frontendo11yapi.App instance.
@@ -96,6 +97,11 @@ func convertClientModelToTFModel(stackID int64, app frontendo11yapi.App) (Fronte
 	tfSettings, diags := types.MapValue(types.StringType, settings)
 	conversionDiags.Append(diags...)
 
+	datasource := types.StringNull()
+	if app.Datasource != "" {
+		datasource = types.StringValue(app.Datasource)
+	}
+
 	resp := FrontendO11yAppTFModel{
 		ID:                 types.Int64Value(app.ID),
 		StackID:            types.Int64Value(stackID),
@@ -104,6 +110,7 @@ func convertClientModelToTFModel(stackID int64, app frontendo11yapi.App) (Fronte
 		ExtraLogAtrributes: tfExtraLogAttributes,
 		Settings:           tfSettings,
 		CollectorEndpoint:  types.StringValue(fmt.Sprintf("%s/%s", app.CollectEndpointURL, app.Key)),
+		Datasource:         datasource,
 	}
 
 	return resp, diags

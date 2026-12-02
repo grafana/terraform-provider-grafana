@@ -128,8 +128,34 @@ func (r *resourceFrontendO11yApp) Schema(ctx context.Context, req resource.Schem
 				ElementType: types.StringType,
 				Required:    true,
 			},
+			"datasource": schema.StringAttribute{
+				MarkdownDescription: "The backend the Frontend Observability App's telemetry is queried from. One of `loki` or `pinot`. Defaults to the value stored by the API (`loki` for new apps). Changing this value uses a dedicated API endpoint, which may not yet be enabled in every region.",
+				Optional:            true,
+				Computed:            true,
+				Validators: []validator.String{
+					stringvalidator.OneOf("loki", "pinot"),
+				},
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.UseStateForUnknown(),
+				},
+			},
 		},
 	}
+}
+
+// setDatasourceIfChanged updates the app's datasource through the dedicated endpoint when
+// the desired value is set and differs from the current one, and records the result in state.
+func (r *resourceFrontendO11yApp) setDatasourceIfChanged(ctx context.Context, baseURL string, state *FrontendO11yAppTFModel, desired types.String) error {
+	if desired.IsNull() || desired.IsUnknown() || desired.Equal(state.Datasource) {
+		return nil
+	}
+
+	datasource, err := r.client.UpdateAppDatasource(ctx, baseURL, state.StackID.ValueInt64(), state.ID.ValueInt64(), desired.ValueString())
+	if err != nil {
+		return err
+	}
+	state.Datasource = types.StringValue(datasource)
+	return nil
 }
 
 // getStack gets the stack information from the stack id
@@ -187,6 +213,14 @@ func (r *resourceFrontendO11yApp) Create(ctx context.Context, req resource.Creat
 
 	appTFState, diags := convertClientModelToTFModel(dataTF.StackID.ValueInt64(), appClientModel)
 	resp.Diagnostics.Append(diags...)
+
+	if err := r.setDatasourceIfChanged(ctx, faroEndpointURL, &appTFState, dataTF.Datasource); err != nil {
+		// Keep the created app in state so it is not orphaned; Terraform taints it because of the error.
+		resp.State.Set(ctx, appTFState)
+		resp.Diagnostics.AddError("failed to set frontend o11y app datasource", err.Error())
+		return
+	}
+
 	resp.State.Set(ctx, appTFState)
 }
 
@@ -298,6 +332,12 @@ func (r *resourceFrontendO11yApp) Update(ctx context.Context, req resource.Updat
 	appTFState, diags := convertClientModelToTFModel(dataTF.StackID.ValueInt64(), appClientModel)
 	appTFState.CollectorEndpoint = dataTF.CollectorEndpoint
 	resp.Diagnostics.Append(diags...)
+
+	if err := r.setDatasourceIfChanged(ctx, faroEndpointURL, &appTFState, dataTF.Datasource); err != nil {
+		resp.Diagnostics.AddError("failed to update frontend o11y app datasource", err.Error())
+		return
+	}
+
 	resp.State.Set(ctx, appTFState)
 }
 
