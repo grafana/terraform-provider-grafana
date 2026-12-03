@@ -5,7 +5,7 @@ go 1.27.3
 require (
 	connectrpc.com/connect v1.18.1
 	github.com/Masterminds/semver/v3 v3.5.0
-	github.com/evanw/esbuild v0.25.10
+	github.com/evanw/esbuild v0.28.2
 	github.com/fatih/color v1.19.0
 	github.com/go-openapi/runtime v0.33.3
 	github.com/go-openapi/runtime/server-middleware v0.33.3
