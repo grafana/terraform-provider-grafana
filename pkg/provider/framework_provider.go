@@ -176,7 +176,7 @@ func (p *frameworkProvider) Schema(_ context.Context, _ provider.SchemaRequest, 
 			},
 			"retries": schema.Int64Attribute{
 				Optional:            true,
-				MarkdownDescription: "The amount of retries to use for Grafana API and Grafana Cloud API calls. May alternatively be set via the `GRAFANA_RETRIES` environment variable.",
+				MarkdownDescription: "The amount of retries to use for Grafana API, Grafana Cloud API and OnCall API calls. May alternatively be set via the `GRAFANA_RETRIES` environment variable.",
 			},
 			"retry_status_codes": schema.SetAttribute{
 				Optional:            true,
@@ -185,7 +185,7 @@ func (p *frameworkProvider) Schema(_ context.Context, _ provider.SchemaRequest, 
 			},
 			"retry_wait": schema.Int64Attribute{
 				Optional:            true,
-				MarkdownDescription: "The amount of time in seconds to wait between retries for Grafana API and Grafana Cloud API calls. May alternatively be set via the `GRAFANA_RETRY_WAIT` environment variable.",
+				MarkdownDescription: "The amount of time in seconds to wait between retries for Grafana API, Grafana Cloud API and OnCall API calls. May alternatively be set via the `GRAFANA_RETRY_WAIT` environment variable.",
 			},
 			"org_id": schema.Int64Attribute{
 				Optional:            true,
