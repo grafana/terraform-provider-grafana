@@ -6,6 +6,7 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 
 	sm "github.com/grafana/synthetic-monitoring-agent/pkg/pb/synthetic_monitoring"
@@ -188,5 +189,56 @@ func assertNoPlannedChange(t *testing.T, diff *terraform.InstanceDiff) {
 			t.Errorf("expected no planned change, got %s: %q -> %q (computed=%t)",
 				k, attr.Old, attr.New, attr.NewComputed)
 		}
+	}
+}
+
+// TestUnitCheck_tcpQueryResponseOrder checks that TCP query_response steps keep
+// their configured order on the way to the API and back. The steps are a
+// dialog, so running them out of order breaks the check.
+func TestUnitCheck_tcpQueryResponseOrder(t *testing.T) {
+	// This order differs from the order a hashed set would produce.
+	want := []string{"EHLO a", "MAIL FROM:<x>", "RCPT TO:<y>", "QUIT"}
+	steps := []any{}
+	for _, s := range want {
+		steps = append(steps, map[string]any{"send": s, "expect": "2"})
+	}
+	r := resourceCheck().Schema
+	d := schema.TestResourceDataRaw(t, r.Schema, map[string]any{
+		"job":      "test",
+		"target":   "example.com:25",
+		"probes":   []any{1},
+		"settings": []any{map[string]any{"tcp": []any{map[string]any{"query_response": steps}}}},
+	})
+
+	check, err := makeCheck(d)
+	if err != nil {
+		t.Fatalf("makeCheck returned unexpected error: %v", err)
+	}
+	var sent []string
+	for _, qr := range check.Settings.Tcp.QueryResponse {
+		sent = append(sent, string(qr.Send))
+	}
+	if !slices.Equal(sent, want) {
+		t.Fatalf("makeCheck sent steps %q, want %q", sent, want)
+	}
+
+	check.Id = 1234
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(w).Encode(check.Check)
+	}))
+	t.Cleanup(srv.Close)
+
+	d = r.Data(&terraform.InstanceState{ID: "1234"})
+	if diags := resourceCheckRead(context.Background(), d, smapi.NewClient(srv.URL, "token", srv.Client())); diags.HasError() {
+		t.Fatalf("Read returned unexpected error: %v", diags)
+	}
+	settings, _ := firstSetElem(d.Get("settings"))
+	tcp, _ := firstSetElem(settings["tcp"])
+	var read []string
+	for _, qr := range tcp["query_response"].([]any) {
+		read = append(read, qr.(map[string]any)["send"].(string))
+	}
+	if !slices.Equal(read, want) {
+		t.Fatalf("Read stored steps %q, want %q", read, want)
 	}
 }
