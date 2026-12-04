@@ -362,9 +362,6 @@ func Repository() NamedResource {
 			// Delete until the repository is truly gone so `terraform destroy` does not race
 			// ahead to delete the owning organization and hit "Failed to delete organization".
 			WaitForDeletion: true,
-			// Grafana keeps the manager annotations of repositories, so Read can tell that nobody
-			// manages one, for example a repository that was created in the UI.
-			AdoptUnmanagedOnRead: true,
 			Schema: ResourceSpecSchema{
 				Description: "Manages Grafana Git Sync repositories.",
 				MarkdownDescription: `

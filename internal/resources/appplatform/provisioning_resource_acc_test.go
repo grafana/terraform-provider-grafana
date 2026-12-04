@@ -16,7 +16,6 @@ import (
 
 	"github.com/grafana/authlib/claims"
 	sdkresource "github.com/grafana/grafana-app-sdk/resource"
-	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/terraform-provider-grafana/v4/internal/common"
 	"github.com/grafana/terraform-provider-grafana/v4/internal/resources/appplatform"
 	"github.com/grafana/terraform-provider-grafana/v4/internal/testutils"
@@ -554,49 +553,6 @@ func TestAccProvisioningRepository_local(t *testing.T) {
 	})
 }
 
-// Tools that seed the state from the configuration, like the Crossplane provider, never
-// call Create for a resource that Read finds. A repository that is in the state, but that
-// nobody manages, must be adopted again so that the manager annotations are set.
-// Terraform has the same state when a repository loses its manager outside Terraform.
-func TestAccProvisioningRepository_adoptsResourceWithoutManagerInState(t *testing.T) {
-	testutils.CheckOSSTestsEnabled(t, ">=13.0.0")
-	waitForProvisioningAPI(t)
-
-	uid := "git-sync-repo-adopt-" + acctest.RandString(8)
-	config := testAccProvisioningRepositoryLocalOverwriteConfig(uid)
-
-	terraformresource.Test(t, terraformresource.TestCase{
-		ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
-		CheckDestroy:             testAccCheckProvisioningRepositoryDestroy,
-		Steps: []terraformresource.TestStep{
-			{
-				Config: config,
-				Check: terraformresource.ComposeTestCheckFunc(
-					terraformresource.TestCheckResourceAttr(provisioningRepositoryResourceName, "metadata.uid", uid),
-					testAccProvisioningRepositoryEventually(provisioningRepositoryResourceName, func(repo *appplatform.ProvisioningRepository) error {
-						return checkManagedByTerraform(repo)
-					}),
-				),
-			},
-			{
-				// Grafana accepts the removal of a manager, so this stands in for a repository
-				// that nobody manages.
-				PreConfig: func() {
-					setManager(t, provisioningRepositoryNamespacedClient(t), uid, utils.ManagerProperties{})
-					requireUnmanaged(t, provisioningRepositoryNamespacedClient(t), uid)
-				},
-				Config: config,
-				Check: terraformresource.ComposeTestCheckFunc(
-					terraformresource.TestCheckResourceAttr(provisioningRepositoryResourceName, "metadata.uid", uid),
-					testAccProvisioningRepositoryEventually(provisioningRepositoryResourceName, func(repo *appplatform.ProvisioningRepository) error {
-						return checkManagedByTerraform(repo)
-					}),
-				),
-			},
-		},
-	})
-}
-
 // A user manages GitSync repositories across multiple organizations from a single
 // provider configuration by setting metadata.org_id per resource. This exercises the
 // full lifecycle in a non-default org: create/read in the org's namespace, org_id
@@ -823,119 +779,6 @@ resource "grafana_apps_provisioning_repository_v0alpha1" "test" {
   }
 }
 `, uid, provisioningLocalRepositoryPath)
-}
-
-func testAccProvisioningRepositoryLocalOverwriteConfig(uid string) string {
-	return fmt.Sprintf(`
-resource "grafana_apps_provisioning_repository_v0alpha1" "test" {
-  metadata {
-    uid = "%s"
-  }
-
-  options {
-    overwrite = true
-  }
-
-  spec {
-    title       = "Local repository"
-    description = "Local repository fixture mounted via Docker Compose"
-    type        = "local"
-    workflows   = ["write"]
-
-    sync {
-      enabled          = false
-      target           = "instance"
-      interval_seconds = 300
-    }
-
-    local {
-      path = "%s"
-    }
-  }
-}
-`, uid, provisioningLocalRepositoryPath)
-}
-
-func provisioningRepositoryNamespacedClient(t *testing.T) *sdkresource.NamespacedClient[*appplatform.ProvisioningRepository, *appplatform.ProvisioningRepositoryList] {
-	t.Helper()
-	client := testutils.Provider.Meta().(*common.Client)
-
-	rcli, err := client.GrafanaAppPlatformAPI.ClientFor(appplatform.RepositoryKind())
-	if err != nil {
-		t.Fatalf("failed to create provisioning repository client: %s", err)
-	}
-
-	return sdkresource.NewNamespaced(
-		sdkresource.NewTypedClient[*appplatform.ProvisioningRepository, *appplatform.ProvisioningRepositoryList](rcli, appplatform.RepositoryKind()),
-		claims.OrgNamespaceFormatter(client.GrafanaOrgID),
-	)
-}
-
-// setManager replaces the manager of a resource outside Terraform. An empty ManagerProperties
-// removes the manager. The call retries when the server changed the resource in the meantime,
-// because controllers can update the status of a resource at any time.
-func setManager[T sdkresource.Object, L sdkresource.ListObject](
-	t *testing.T, cli *sdkresource.NamespacedClient[T, L], uid string, props utils.ManagerProperties,
-) {
-	t.Helper()
-	ctx := context.Background()
-
-	var err error
-	for attempt := 0; attempt < 5; attempt++ {
-		var obj T
-		obj, err = cli.Get(ctx, uid)
-		if err != nil {
-			t.Fatalf("failed to get %q: %s", uid, err)
-		}
-
-		meta, merr := utils.MetaAccessor(obj)
-		if merr != nil {
-			t.Fatalf("failed to get meta accessor: %s", merr)
-		}
-		meta.SetManagerProperties(props)
-
-		if _, err = cli.Update(ctx, obj, sdkresource.UpdateOptions{ResourceVersion: obj.GetResourceVersion()}); err == nil {
-			return
-		}
-		if !apierrors.IsConflict(err) {
-			break
-		}
-	}
-
-	t.Fatalf("failed to change the manager of %q: %s", uid, err)
-}
-
-func requireUnmanaged[T sdkresource.Object, L sdkresource.ListObject](
-	t *testing.T, cli *sdkresource.NamespacedClient[T, L], uid string,
-) {
-	t.Helper()
-
-	obj, err := cli.Get(context.Background(), uid)
-	if err != nil {
-		t.Fatalf("failed to get %q: %s", uid, err)
-	}
-
-	meta, err := utils.MetaAccessor(obj)
-	if err != nil {
-		t.Fatalf("failed to get meta accessor: %s", err)
-	}
-	if props, found := meta.GetManagerProperties(); found {
-		t.Fatalf("expected %q to have no manager before the apply, got kind %q and identity %q", uid, props.Kind, props.Identity)
-	}
-}
-
-func checkManagedByTerraform(obj sdkresource.Object) error {
-	meta, err := utils.MetaAccessor(obj)
-	if err != nil {
-		return err
-	}
-
-	props, found := meta.GetManagerProperties()
-	if !found || props.Kind != utils.ManagerKindTerraform || props.Identity == "" {
-		return fmt.Errorf("expected %q to be managed by terraform, got kind %q and identity %q", obj.GetName(), props.Kind, props.Identity)
-	}
-
-	return nil
 }
 
 func testAccProvisioningRepositoryMultiOrgConfig(orgName, uid string) string {

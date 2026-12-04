@@ -235,8 +235,6 @@ Manages Grafana Git Sync connections used by repositories for provider authentic
 			SpecParser:   parseConnectionSpec,
 			SpecSaver:    saveConnectionSpec,
 			SecureParser: DefaultSecureParser[*ProvisioningConnection],
-			// Grafana keeps the manager annotations of connections, so Read can tell whether to takeover the resource
-			AdoptUnmanagedOnRead: true,
 		},
 	)
 }

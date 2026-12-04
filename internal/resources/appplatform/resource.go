@@ -103,11 +103,6 @@ type ResourceConfig[T sdkresource.Object] struct {
 	// finalizers finish, which fails (e.g. "Failed to delete organization"). Enable this so
 	// `terraform destroy` only advances once the resource is truly removed.
 	WaitForDeletion bool
-	// AdoptUnmanagedOnRead makes Read report a resource as not found when options.overwrite is
-	// set and nobody manages the resource. Create then adopts it. Enable it only for resources
-	// that keep their manager annotations in Grafana. Otherwise Read sees a resource that
-	// Terraform just created as unmanaged, and plans to create it again.
-	AdoptUnmanagedOnRead bool
 }
 
 // ResourceSpecSchema is the Terraform schema for a Grafana resource spec.
@@ -329,16 +324,11 @@ func (r *Resource[T, L]) ModifyPlan(ctx context.Context, req resource.ModifyPlan
 	r.config.PlanModifier(ctx, req, resp)
 }
 
-// canBeAdopted whether a resource can be taken over to be managed by terraform
-func canBeAdopted(res sdkresource.Object) bool {
-	meta, err := utils.MetaAccessor(res)
-	if err != nil {
-		return false
-	}
-	_, managed := meta.GetManagerProperties()
-
-	// Grafana ignores a manager kind without an identity, but another tool wrote it on purpose.
-	return !managed && res.GetAnnotations()[utils.AnnoKeyManagerKind] == ""
+// wasCreatedOrImported reports whether the state comes from Create or from import. Both set
+// the ID. A tool that seeds the state from the configuration, like the Crossplane provider,
+// does not set it.
+func wasCreatedOrImported(data ResourceModel) bool {
+	return !data.ID.IsNull() && !data.ID.IsUnknown() && data.ID.ValueString() != ""
 }
 
 // Configure initializes the Resource.
@@ -574,6 +564,16 @@ func (r *Resource[T, L]) readModel(ctx context.Context, data ResourceModel, resp
 		return
 	}
 
+	// A state without an ID did not come from Create or from import. Tools that seed the state
+	// from the configuration, like the Crossplane provider, create a state without an ID.
+	// If Read finds an object that already exists, they never call Create, so options.overwrite
+	// has no effect. Reporting the resource as not found makes them call Create. Create finds that
+	// the resource exists, and adopts it with overwriteExisting.
+	if opts.Overwrite && !wasCreatedOrImported(data) {
+		resp.State.RemoveResource(ctx)
+		return
+	}
+
 	cli, diags := r.clientForModel(data)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
@@ -593,16 +593,6 @@ func (r *Resource[T, L]) readModel(ctx context.Context, data ResourceModel, resp
 		}
 
 		resp.Diagnostics.Append(ErrorToDiagnostics(ResourceActionRead, obj.GetName(), r.resourceName, err)...)
-		return
-	}
-
-	// Read refreshes the manager annotations, but the plan never compares them, so a resource
-	// that nobody manages looks up to date. Tools that seed the state from the configuration,
-	// like the Crossplane provider, then never create or update it. Reporting it as not found
-	// makes them call Create. Create finds that the resource exists, and adopts it with
-	// overwriteExisting.
-	if r.config.AdoptUnmanagedOnRead && opts.Overwrite && canBeAdopted(res) {
-		resp.State.RemoveResource(ctx)
 		return
 	}
 
