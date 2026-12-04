@@ -9,6 +9,7 @@ import (
 	"os"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/grafana/grafana-app-sdk/resource"
 	v2 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v2"
@@ -451,6 +452,93 @@ func TestCreateClientsOnCallTLS(t *testing.T) {
 			require.NoError(t, err)
 		})
 	}
+}
+
+func TestCreateClientsOnCallRetries(t *testing.T) {
+	testCases := []struct {
+		name             string
+		retries          int64
+		rateLimited      int32
+		expectedRequests int32
+		expectedErrorMsg string
+	}{
+		{
+			name:             "rate limited request is retried",
+			retries:          1,
+			rateLimited:      1,
+			expectedRequests: 2,
+		},
+		{
+			name:             "retries setting bounds the attempts",
+			retries:          1,
+			rateLimited:      5,
+			expectedRequests: 2,
+			expectedErrorMsg: "giving up after 2 attempt(s)",
+		},
+		{
+			name:             "no retries",
+			retries:          0,
+			rateLimited:      1,
+			expectedRequests: 1,
+			expectedErrorMsg: "giving up after 1 attempt(s)",
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			var requests atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if requests.Add(1) <= tc.rateLimited {
+					w.Header().Set("Retry-After", "0")
+					w.WriteHeader(http.StatusTooManyRequests)
+					return
+				}
+				_, _ = w.Write([]byte(`{"results":[]}`))
+			}))
+			defer server.Close()
+
+			c, err := CreateClients(ProviderConfig{
+				URL:       types.StringValue(server.URL),
+				Auth:      types.StringValue("service-account-token"),
+				OncallURL: types.StringValue(server.URL + "/oncall"),
+				Retries:   types.Int64Value(tc.retries),
+			})
+			require.NoError(t, err)
+
+			req, err := c.OnCallClient.NewRequest(http.MethodGet, "users/", nil)
+			require.NoError(t, err)
+			_, err = c.OnCallClient.Do(req, nil)
+			assert.Equal(t, tc.expectedRequests, requests.Load())
+			if tc.expectedErrorMsg != "" {
+				require.ErrorContains(t, err, tc.expectedErrorMsg)
+				return
+			}
+			require.NoError(t, err)
+		})
+	}
+}
+
+func TestOnCallBackoff(t *testing.T) {
+	rateLimited := func(retryAfter string) *http.Response {
+		resp := &http.Response{StatusCode: http.StatusTooManyRequests, Header: http.Header{}}
+		if retryAfter != "" {
+			resp.Header.Set("Retry-After", retryAfter)
+		}
+		return resp
+	}
+
+	for attempt := range 4 {
+		exp := time.Second << attempt
+		for range 20 {
+			sleep := onCallBackoff(time.Second, 30*time.Second, attempt, rateLimited("1"))
+			assert.GreaterOrEqual(t, sleep, exp/2, "attempt %d", attempt)
+			assert.LessOrEqual(t, sleep, exp, "attempt %d", attempt)
+		}
+	}
+
+	assert.Equal(t, 30*time.Second, onCallBackoff(time.Second, 30*time.Second, 10, rateLimited("")), "capped at the maximum wait")
+	assert.Equal(t, 45*time.Second, onCallBackoff(time.Second, 30*time.Second, 0, rateLimited("45")), "a longer Retry-After wins")
+	assert.Equal(t, 5*time.Second, onCallBackoff(5*time.Second, 5*time.Second, 3, rateLimited("1")), "retry_wait gives a fixed wait")
 }
 
 func TestCreateClientsOnCallTokenOnly(t *testing.T) {

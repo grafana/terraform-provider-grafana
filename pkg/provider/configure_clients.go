@@ -1,11 +1,14 @@
 package provider
 
 import (
+	"context"
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
 	"fmt"
 	"maps"
+	"math"
+	"math/rand/v2"
 	"net/http"
 	"net/url"
 	"os"
@@ -383,6 +386,7 @@ func createCloudClient(client *common.Client, providerConfig ProviderConfig) err
 // API calls use oncall_access_token when set (it takes precedence because a
 // user who set it may have done so precisely because their Grafana auth token
 // lacks OnCall permissions) and otherwise fall back to the Grafana auth token.
+// Requests are retried according to the provider's retries and retry_wait.
 func createOnCallClient(providerConfig ProviderConfig) (*onCallAPI.Client, error) {
 	tlsClientConfig, err := parseTLSconfig(providerConfig)
 	if err != nil {
@@ -417,8 +421,37 @@ func createOnCallClient(providerConfig ProviderConfig) (*onCallAPI.Client, error
 	// same client also reaches Grafana for the plugin settings lookup.
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.TLSClientConfig = tlsConfig
-	onCallClient.SetHTTPClient(&http.Client{Transport: transport})
+	onCallClient.SetHTTPClient(getOnCallRetryClient(providerConfig, &http.Client{Transport: transport}))
+	// Retries happen in the HTTP client above, so the OnCall client's own retry
+	// loop is disabled to avoid multiplying attempts.
+	onCallClient.SetRetryPolicy(func(context.Context, *http.Response, error) (bool, error) {
+		return false, nil
+	})
 	return onCallClient, nil
+}
+
+// getOnCallRetryClient is getRetryClientFrom with a backoff suited to the OnCall
+// API rate limit. OnCall sends a Retry-After that only covers the next free slot
+// of a shared per-minute budget, often 1s, so concurrent clients retrying after
+// exactly that delay mostly get throttled again. The backoff waits at least
+// Retry-After but keeps growing exponentially, with jitter to spread clients out.
+func getOnCallRetryClient(providerConfig ProviderConfig, httpClient *http.Client) *http.Client {
+	retryClient := newRetryClient(providerConfig, httpClient)
+	retryClient.Backoff = onCallBackoff
+	return retryClient.StandardClient()
+}
+
+func onCallBackoff(minWait, maxWait time.Duration, attemptNum int, resp *http.Response) time.Duration {
+	sleep := maxWait
+	if exp := math.Pow(2, float64(attemptNum)) * float64(minWait); exp < float64(maxWait) {
+		// Jitter between half and the full exponential delay.
+		sleep = time.Duration(exp/2 + rand.Float64()*exp/2) //nolint:gosec // jitter does not need a secure source
+	}
+	// With zero bounds DefaultBackoff only returns the Retry-After delay, if any.
+	if retryAfter := retryablehttp.DefaultBackoff(0, 0, 0, resp); retryAfter > sleep {
+		sleep = retryAfter
+	}
+	return sleep
 }
 
 func createCloudProviderClient(client *common.Client, providerConfig ProviderConfig) error {
@@ -855,6 +888,10 @@ func getRetryClient(providerConfig ProviderConfig) *http.Client {
 }
 
 func getRetryClientFrom(providerConfig ProviderConfig, httpClient *http.Client) *http.Client {
+	return newRetryClient(providerConfig, httpClient).StandardClient()
+}
+
+func newRetryClient(providerConfig ProviderConfig, httpClient *http.Client) *retryablehttp.Client {
 	retryClient := retryablehttp.NewClient()
 	retryClient.HTTPClient = httpClient
 	retryClient.RetryMax = int(providerConfig.Retries.ValueInt64())
@@ -862,5 +899,5 @@ func getRetryClientFrom(providerConfig ProviderConfig, httpClient *http.Client) 
 		retryClient.RetryWaitMin = time.Second * time.Duration(wait)
 		retryClient.RetryWaitMax = time.Second * time.Duration(wait)
 	}
-	return retryClient.StandardClient()
+	return retryClient
 }
