@@ -16,7 +16,7 @@ func TestAccTeamHours_basic(t *testing.T) {
 	const rn = "grafana_oncall_team_hours.test"
 
 	resource.ParallelTest(t, resource.TestCase{
-		ProtoV5ProviderFactories: testutils.ProtoV5ProviderFactories,
+		ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			{
 				Config: testAccTeamHoursConfig(teamName, "17:00"),

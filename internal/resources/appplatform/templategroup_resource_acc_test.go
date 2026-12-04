@@ -33,7 +33,7 @@ func TestAccTemplateGroup(t *testing.T) {
 		title := "Title " + uid
 
 		terraformresource.Test(t, terraformresource.TestCase{
-			ProtoV5ProviderFactories: testutils.ProtoV5ProviderFactories,
+			ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
 			CheckDestroy:             testAccCheckTemplateGroupDestroy,
 			Steps: []terraformresource.TestStep{
 				{
@@ -57,7 +57,7 @@ func TestAccTemplateGroup(t *testing.T) {
 		title := "Title " + uid
 
 		terraformresource.Test(t, terraformresource.TestCase{
-			ProtoV5ProviderFactories: testutils.ProtoV5ProviderFactories,
+			ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
 			CheckDestroy:             testAccCheckTemplateGroupDestroy,
 			Steps: []terraformresource.TestStep{
 				{
@@ -94,7 +94,7 @@ func TestAccTemplateGroup(t *testing.T) {
 		var uuid string
 
 		terraformresource.Test(t, terraformresource.TestCase{
-			ProtoV5ProviderFactories: testutils.ProtoV5ProviderFactories,
+			ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
 			CheckDestroy:             testAccCheckTemplateGroupDestroy,
 			Steps: []terraformresource.TestStep{
 				{

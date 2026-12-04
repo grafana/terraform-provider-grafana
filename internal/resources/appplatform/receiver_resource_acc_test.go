@@ -58,7 +58,7 @@ func TestAccReceiver(t *testing.T) {
 		emailUID := "email-" + suffix
 
 		terraformresource.Test(t, terraformresource.TestCase{
-			ProtoV5ProviderFactories: testutils.ProtoV5ProviderFactories,
+			ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
 			CheckDestroy:             testAccCheckReceiverDestroy,
 			Steps: []terraformresource.TestStep{
 				{
@@ -110,7 +110,7 @@ func TestAccReceiver(t *testing.T) {
 		}
 
 		terraformresource.Test(t, terraformresource.TestCase{
-			ProtoV5ProviderFactories: testutils.ProtoV5ProviderFactories,
+			ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
 			CheckDestroy:             testAccCheckReceiverDestroy,
 			Steps: []terraformresource.TestStep{
 				{
@@ -166,7 +166,7 @@ func TestAccReceiver(t *testing.T) {
 		}
 
 		terraformresource.Test(t, terraformresource.TestCase{
-			ProtoV5ProviderFactories: testutils.ProtoV5ProviderFactories,
+			ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
 			CheckDestroy:             testAccCheckReceiverDestroy,
 			Steps: []terraformresource.TestStep{
 				{
@@ -218,7 +218,7 @@ func TestAccReceiver(t *testing.T) {
 		}
 
 		terraformresource.Test(t, terraformresource.TestCase{
-			ProtoV5ProviderFactories: testutils.ProtoV5ProviderFactories,
+			ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
 			CheckDestroy:             testAccCheckReceiverDestroy,
 			Steps: []terraformresource.TestStep{
 				{
@@ -267,7 +267,7 @@ func TestAccReceiver(t *testing.T) {
 		}
 
 		terraformresource.Test(t, terraformresource.TestCase{
-			ProtoV5ProviderFactories: testutils.ProtoV5ProviderFactories,
+			ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
 			CheckDestroy:             testAccCheckReceiverDestroy,
 			Steps: []terraformresource.TestStep{
 				{
@@ -295,7 +295,7 @@ func TestAccReceiver(t *testing.T) {
 		title := "Empty " + suffix
 
 		terraformresource.Test(t, terraformresource.TestCase{
-			ProtoV5ProviderFactories: testutils.ProtoV5ProviderFactories,
+			ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
 			CheckDestroy:             testAccCheckReceiverDestroy,
 			Steps: []terraformresource.TestStep{
 				{
@@ -329,7 +329,7 @@ func TestAccReceiver(t *testing.T) {
 		})
 
 		terraformresource.Test(t, terraformresource.TestCase{
-			ProtoV5ProviderFactories: testutils.ProtoV5ProviderFactories,
+			ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
 			CheckDestroy:             testAccCheckReceiverDestroy,
 			Steps: []terraformresource.TestStep{
 				{Config: config, Check: check},
@@ -355,7 +355,7 @@ func TestAccReceiver(t *testing.T) {
 	t.Run("the example", func(t *testing.T) {
 		const exampleResourceName = receiverResourceType + ".operations"
 		terraformresource.Test(t, terraformresource.TestCase{
-			ProtoV5ProviderFactories: testutils.ProtoV5ProviderFactories,
+			ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
 			CheckDestroy:             testAccCheckReceiverDestroy,
 			Steps: []terraformresource.TestStep{
 				{
@@ -386,7 +386,7 @@ func TestAccReceiver(t *testing.T) {
 		dup := "dup-" + suffix
 
 		terraformresource.Test(t, terraformresource.TestCase{
-			ProtoV5ProviderFactories: testutils.ProtoV5ProviderFactories,
+			ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
 			CheckDestroy:             testAccCheckReceiverDestroy,
 			Steps: []terraformresource.TestStep{
 				{
@@ -452,7 +452,7 @@ func TestAccReceiver_integrationTypes(t *testing.T) {
 			}
 
 			terraformresource.Test(t, terraformresource.TestCase{
-				ProtoV5ProviderFactories: testutils.ProtoV5ProviderFactories,
+				ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
 				CheckDestroy:             testAccCheckReceiverDestroy,
 				Steps: []terraformresource.TestStep{
 					{

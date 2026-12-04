@@ -33,7 +33,7 @@ func TestAccAlertmanagerResources_concurrentCreate(t *testing.T) {
 	}
 
 	terraformresource.Test(t, terraformresource.TestCase{
-		ProtoV5ProviderFactories: testutils.ProtoV5ProviderFactories,
+		ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
 		CheckDestroy: func(s *terraform.State) error {
 			for _, check := range []terraformresource.TestCheckFunc{
 				testAccCheckTemplateGroupDestroy,

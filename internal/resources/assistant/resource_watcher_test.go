@@ -70,7 +70,7 @@ func TestAccAssistantWatcher_unattended(t *testing.T) {
 	}
 	initial := config("tf-acc-watcher-unattended", false)
 	resource.ParallelTest(t, resource.TestCase{
-		ProtoV5ProviderFactories: testutils.ProtoV5ProviderFactories,
+		ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			{Config: initial, Check: resource.ComposeTestCheckFunc(resource.TestCheckResourceAttr("grafana_assistant_watcher_calibration.test", "status", "completed"), checkPreserved)},
 			{Config: initial, PlanOnly: true},

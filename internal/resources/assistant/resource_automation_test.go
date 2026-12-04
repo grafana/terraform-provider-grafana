@@ -26,7 +26,7 @@ func TestAccAssistantAutomation_basic(t *testing.T) {
 	testutils.CheckAssistantTestsEnabled(t)
 
 	resource.ParallelTest(t, resource.TestCase{
-		ProtoV5ProviderFactories: testutils.ProtoV5ProviderFactories,
+		ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			{
 				Config: testutils.TestAccExample(t, "resources/grafana_assistant_automation/_acc_basic.tf"),
@@ -84,7 +84,7 @@ notifications {
 }
 `, time.Now().UTC().Add(72*time.Hour).Truncate(time.Second).Format(time.RFC3339)))
 	resource.Test(t, resource.TestCase{
-		ProtoV5ProviderFactories: testutils.ProtoV5ProviderFactories,
+		ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
 		CheckDestroy:             checkAssistantAutomationsDestroyed,
 		Steps: []resource.TestStep{
 			{Config: manual, Check: resource.TestCheckNoResourceAttr("grafana_assistant_automation.test", "schedule_timezone")},
@@ -137,7 +137,7 @@ execution_mode = %%q
 }`, "tf-acc-denied-"+uuid.NewString())
 	denied := regexp.MustCompile(`organization\s+Admin`)
 	resource.Test(t, resource.TestCase{
-		ProtoV5ProviderFactories: testutils.ProtoV5ProviderFactories,
+		ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
 		CheckDestroy:             checkAssistantAutomationsDestroyed,
 		Steps: []resource.TestStep{
 			{Config: fmt.Sprintf(base, "service_account"), ExpectError: denied},
@@ -164,7 +164,7 @@ enabled = false
 }`, "tf-acc-trigger-"+uuid.NewString())
 	withTrigger := fmt.Sprintf(base, fmt.Sprintf(`triggers = {%q = {type = "watcher_finding", config = jsonencode({watcherId = %q, severity = "critical"})}}`, id, watcherID))
 	resource.Test(t, resource.TestCase{
-		ProtoV5ProviderFactories: testutils.ProtoV5ProviderFactories,
+		ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
 		CheckDestroy:             checkAssistantAutomationsDestroyed,
 		Steps: []resource.TestStep{
 			{Config: withTrigger, Check: resource.TestCheckResourceAttr("grafana_assistant_automation.test", "triggers."+id+".type", "watcher_finding")},
