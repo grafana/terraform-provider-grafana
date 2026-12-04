@@ -38,11 +38,38 @@ func TestAccRuleV1Beta1Expressions_optionalFields(t *testing.T) {
 				PlanOnly: true,
 			},
 			{
-				Config: testAccRuleV1Beta1ExpressionsConfig(suffix, false),
-			},
-			{
 				Config:   testAccRuleV1Beta1ExpressionsConfig(suffix, true),
 				PlanOnly: true,
+			},
+		},
+	})
+}
+
+// TestAccRuleV1Beta1Expressions_upgradeFromPublished applies the config with the published
+// provider, which first released expressions and panel_ref as object attributes, then plans with
+// the local build to check that the nested attributes read the old state without changes.
+func TestAccRuleV1Beta1Expressions_upgradeFromPublished(t *testing.T) {
+	testutils.CheckOSSTestsEnabled(t, ">=13.3.0")
+
+	suffix := acctest.RandString(6)
+
+	terraformresource.ParallelTest(t, terraformresource.TestCase{
+		Steps: []terraformresource.TestStep{
+			{
+				ExternalProviders: map[string]terraformresource.ExternalProvider{
+					"grafana": {Source: "grafana/grafana", VersionConstraint: "4.57.0"},
+				},
+				Config: testAccRuleV1Beta1ExpressionsConfig(suffix, true),
+			},
+			{
+				ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
+				Config:                   testAccRuleV1Beta1ExpressionsConfig(suffix, true),
+				PlanOnly:                 true,
+			},
+			{
+				ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
+				Config:                   testAccRuleV1Beta1ExpressionsConfig(suffix, false),
+				PlanOnly:                 true,
 			},
 		},
 	})
