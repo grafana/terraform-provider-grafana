@@ -324,6 +324,18 @@ func (r *Resource[T, L]) ModifyPlan(ctx context.Context, req resource.ModifyPlan
 	r.config.PlanModifier(ctx, req, resp)
 }
 
+// canBeAdopted whether a resource can be taken over to be managed by terraform
+func canBeAdopted(res sdkresource.Object) bool {
+	meta, err := utils.MetaAccessor(res)
+	if err != nil {
+		return false
+	}
+	_, managed := meta.GetManagerProperties()
+
+	// Grafana ignores a manager kind without an identity, but another tool wrote it on purpose.
+	return !managed && res.GetAnnotations()[utils.AnnoKeyManagerKind] == ""
+}
+
 // Configure initializes the Resource.
 func (r *Resource[T, L]) Configure(ctx context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	// Configure is called multiple times
@@ -551,8 +563,6 @@ func (r *Resource[T, L]) readModel(ctx context.Context, data ResourceModel, resp
 		return
 	}
 
-	// TODO: we currently don't have a use for this, but we might need it in the future,
-	// if we end up adding [sdkresource.GetOptions].
 	var opts ResourceOptions
 	if diag := ParseResourceOptionsFromModel(ctx, data, &opts); diag.HasError() {
 		resp.Diagnostics.Append(diag...)
@@ -578,6 +588,16 @@ func (r *Resource[T, L]) readModel(ctx context.Context, data ResourceModel, resp
 		}
 
 		resp.Diagnostics.Append(ErrorToDiagnostics(ResourceActionRead, obj.GetName(), r.resourceName, err)...)
+		return
+	}
+
+	// Read refreshes the manager annotations, but the plan never compares them, so a resource
+	// that nobody manages looks up to date. Tools that seed the state from the configuration,
+	// like the Crossplane provider, then never create or update it. Reporting it as not found
+	// makes them call Create. Create finds that the resource exists, and adopts it with
+	// overwriteExisting.
+	if opts.Overwrite && canBeAdopted(res) {
+		resp.State.RemoveResource(ctx)
 		return
 	}
 
