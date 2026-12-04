@@ -470,8 +470,8 @@ var (
 				Default:     false,
 			},
 			"query_response": {
-				Description: "The query sent in the TCP probe and the expected associated response.",
-				Type:        schema.TypeSet,
+				Description: "The query sent in the TCP probe and the expected associated response. Steps run in the order they are defined.",
+				Type:        schema.TypeList,
 				Optional:    true,
 				Elem:        syntheticMonitoringCheckSettingsTCPQueryResponse,
 			},
@@ -1119,12 +1119,9 @@ func resourceCheckRead(ctx context.Context, d *schema.ResourceData, c *smapi.Cli
 			schema.HashResource(syntheticMonitoringCheckSettingsTCP),
 			[]any{},
 		)
-		queryResponse := schema.NewSet(
-			schema.HashResource(syntheticMonitoringCheckSettingsTCPQueryResponse),
-			[]any{},
-		)
+		queryResponse := []any{}
 		for _, qr := range chk.Settings.Tcp.QueryResponse {
-			queryResponse.Add(map[string]any{
+			queryResponse = append(queryResponse, map[string]any{
 				"send":      string(qr.Send),
 				"expect":    string(qr.Expect),
 				"start_tls": qr.StartTLS,
@@ -1694,14 +1691,12 @@ func makeCheckSettings(settings map[string]any) (sm.CheckSettings, error) {
 		if t["tls_config"].(*schema.Set).Len() > 0 {
 			cs.Tcp.TlsConfig = tlsConfig(t["tls_config"].(*schema.Set))
 		}
-		if t["query_response"].(*schema.Set).Len() > 0 {
-			for _, qr := range t["query_response"].(*schema.Set).List() {
-				cs.Tcp.QueryResponse = append(cs.Tcp.QueryResponse, sm.TCPQueryResponse{
-					Send:     []byte(qr.(map[string]any)["send"].(string)),
-					Expect:   []byte(qr.(map[string]any)["expect"].(string)),
-					StartTLS: qr.(map[string]any)["start_tls"].(bool),
-				})
-			}
+		for _, qr := range t["query_response"].([]any) {
+			cs.Tcp.QueryResponse = append(cs.Tcp.QueryResponse, sm.TCPQueryResponse{
+				Send:     []byte(qr.(map[string]any)["send"].(string)),
+				Expect:   []byte(qr.(map[string]any)["expect"].(string)),
+				StartTLS: qr.(map[string]any)["start_tls"].(bool),
+			})
 		}
 	}
 

@@ -770,7 +770,7 @@ Required:
 Optional:
 
 - `ip_version` (String) Options are `V4`, `V6`, `Any`. Specifies whether the corresponding check will be performed using IPv4 or IPv6. The `Any` value indicates that IPv6 should be used, falling back to IPv4 if that's not available. Defaults to `V4`.
-- `query_response` (Block Set) The query sent in the TCP probe and the expected associated response. (see [below for nested schema](#nestedblock--settings--tcp--query_response))
+- `query_response` (Block List) The query sent in the TCP probe and the expected associated response. Steps run in the order they are defined. (see [below for nested schema](#nestedblock--settings--tcp--query_response))
 - `source_ip_address` (String) Source IP address.
 - `tls` (Boolean) Whether or not TLS is used when the connection is initiated. Defaults to `false`.
 - `tls_config` (Block Set, Max: 1) TLS config. (see [below for nested schema](#nestedblock--settings--tcp--tls_config))
