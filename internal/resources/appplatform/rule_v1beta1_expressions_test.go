@@ -113,13 +113,6 @@ func TestRuleExpressionsV1Beta1Validator(t *testing.T) {
 			errPath: `spec.expressions["A"].model`,
 		},
 		{
-			name: "model is missing",
-			expressions: map[string]types.Object{"A": expressionV1Beta1Value(t, map[string]attr.Value{
-				"source": types.BoolValue(true),
-			})},
-			errPath: `spec.expressions["A"].model`,
-		},
-		{
 			name: "bad duration",
 			expressions: map[string]types.Object{"A": expressionV1Beta1Value(t, map[string]attr.Value{
 				"relative_time_range": timeRangeValue(t, "ten minutes", "0s"),

@@ -116,11 +116,9 @@ func (v ruleExpressionsV1Beta1Validator) ValidateMap(ctx context.Context, req va
 			continue
 		}
 
-		switch {
-		case expr.Model.IsUnknown():
-		case expr.Model.IsNull():
-			resp.Diagnostics.AddAttributeError(exprPath.AtName("model"), "Invalid expression model", "model is required.")
-		default:
+		// model and the time range bounds are Required attributes, so Terraform core has already
+		// rejected a missing value; only their content is checked here.
+		if !expr.Model.IsUnknown() && !expr.Model.IsNull() {
 			var m map[string]any
 			if err := json.Unmarshal([]byte(expr.Model.ValueString()), &m); err != nil || m == nil {
 				resp.Diagnostics.AddAttributeError(exprPath.AtName("model"), "Invalid expression model", "model must be a JSON object, for example from jsonencode({...}).")
@@ -138,15 +136,12 @@ func (v ruleExpressionsV1Beta1Validator) ValidateMap(ctx context.Context, req va
 				}{{"from", timeRange.From}, {"to", timeRange.To}} {
 					name, bound := b.name, b.value
 					boundPath := exprPath.AtName("relative_time_range").AtName(name)
-					switch {
-					case bound.IsUnknown():
-					case bound.IsNull():
-						resp.Diagnostics.AddAttributeError(boundPath, "Invalid relative_time_range", name+" is required.")
-					default:
-						if _, err := model.ParseDuration(bound.ValueString()); err != nil {
-							resp.Diagnostics.AddAttributeError(boundPath, "Invalid relative_time_range",
-								fmt.Sprintf("%q is not a valid duration. Example valid values: 0s, 500ms, 10m, 1h. Error: %s", bound.ValueString(), err))
-						}
+					if bound.IsUnknown() || bound.IsNull() {
+						continue
+					}
+					if _, err := model.ParseDuration(bound.ValueString()); err != nil {
+						resp.Diagnostics.AddAttributeError(boundPath, "Invalid relative_time_range",
+							fmt.Sprintf("%q is not a valid duration. Example valid values: 0s, 500ms, 10m, 1h. Error: %s", bound.ValueString(), err))
 					}
 				}
 			}
