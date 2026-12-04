@@ -103,6 +103,11 @@ type ResourceConfig[T sdkresource.Object] struct {
 	// finalizers finish, which fails (e.g. "Failed to delete organization"). Enable this so
 	// `terraform destroy` only advances once the resource is truly removed.
 	WaitForDeletion bool
+	// AdoptUnmanagedOnRead makes Read report a resource as not found when options.overwrite is
+	// set and nobody manages the resource. Create then adopts it. Enable it only for resources
+	// that keep their manager annotations in Grafana. Otherwise Read sees a resource that
+	// Terraform just created as unmanaged, and plans to create it again.
+	AdoptUnmanagedOnRead bool
 }
 
 // ResourceSpecSchema is the Terraform schema for a Grafana resource spec.
@@ -596,7 +601,7 @@ func (r *Resource[T, L]) readModel(ctx context.Context, data ResourceModel, resp
 	// like the Crossplane provider, then never create or update it. Reporting it as not found
 	// makes them call Create. Create finds that the resource exists, and adopts it with
 	// overwriteExisting.
-	if opts.Overwrite && canBeAdopted(res) {
+	if r.config.AdoptUnmanagedOnRead && opts.Overwrite && canBeAdopted(res) {
 		resp.State.RemoveResource(ctx)
 		return
 	}
