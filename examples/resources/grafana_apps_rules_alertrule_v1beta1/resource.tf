@@ -35,8 +35,7 @@ resource "grafana_apps_rules_alertrule_v1beta1" "example" {
           from = "600s"
           to   = "0s"
         }
-        query_type = ""
-        source     = true
+        source = true
       }
       "B" = {
         model = jsonencode({
@@ -70,8 +69,6 @@ resource "grafana_apps_rules_alertrule_v1beta1" "example" {
           type          = "threshold"
         })
         datasource_uid = "__expr__"
-        query_type     = ""
-        source         = false
       }
     }
     for = "5m"
