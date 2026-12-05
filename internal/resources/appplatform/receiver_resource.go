@@ -200,7 +200,7 @@ func receiverValueToAPI(f *integrationschemas.Field, v attr.Value) (value any, i
 			return bad()
 		}
 		nested, d := receiverSettingsFromAttrs(f.Children, o.Attributes())
-		// An empty block is the same as an absent one.
+		// An empty object is the same as an absent one.
 		return nested, len(nested) > 0, d
 	case integrationschemas.KindObjectList:
 		l, ok := v.(types.List)

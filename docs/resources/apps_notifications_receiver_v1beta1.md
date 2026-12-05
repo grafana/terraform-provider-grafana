@@ -61,8 +61,9 @@ resource "grafana_apps_notifications_receiver_v1beta1" "operations" {
       http_method = "POST"
       max_alerts  = 10
 
-      http_config {
-        oauth2 {
+      # Optional settings objects use attribute syntax (`name = { ... }`).
+      http_config = {
+        oauth2 = {
           client_id     = "grafana"
           client_secret = "replace-me"
           token_url     = "https://example.com/oauth/token"
@@ -509,10 +510,10 @@ Optional:
 - `password` (String, Sensitive) The password to use when connecting to the MQTT broker.
 - `qos` (String) The quality of service to use when sending the message.
 - `retain` (Boolean) If set to true, the message will be retained by the broker.
-- `tls_config` (Block, Optional) TLS configuration options (see [below for nested schema](#nestedblock--spec--mqtt_v1--tls_config))
+- `tls_config` (Attributes) TLS configuration options (see [below for nested schema](#nestedatt--spec--mqtt_v1--tls_config))
 - `username` (String) The username to use when connecting to the MQTT broker.
 
-<a id="nestedblock--spec--mqtt_v1--tls_config"></a>
+<a id="nestedatt--spec--mqtt_v1--tls_config"></a>
 ### Nested Schema for `spec.mqtt_v1.tls_config`
 
 Optional:
@@ -685,12 +686,12 @@ Optional:
 - `disable_resolve_message` (Boolean) Whether to disable sending resolve messages. Defaults to `false`.
 - `message` (String) Optional message. By default, this field uses the default message template and can be customized with templates and custom messages
 - `phone_number` (String) Phone number if message is delivered via SMS in E.164 format. If you don't specify this value, you must specify a value for the topic_arn or target_arn
-- `sigv4` (Block, Optional) Configures AWS's Signature Verification 4 signing process to sign requests (see [below for nested schema](#nestedblock--spec--sns_v1--sigv4))
+- `sigv4` (Attributes) Configures AWS's Signature Verification 4 signing process to sign requests (see [below for nested schema](#nestedatt--spec--sns_v1--sigv4))
 - `subject` (String) Optional subject. By default, this field uses the default title template and can be customized with templates and custom messages. It cannot be an empty string
 - `target_arn` (String) The mobile platform endpoint ARN if message is delivered via mobile notifications. If you don't specify this value, you must specify a value for the topic_arn or phone_number
 - `topic_arn` (String) If you don't specify this value, you must specify a value for the phone_number or target_arn. If you are using a FIFO SNS topic you should set a message group interval longer than 5 minutes to prevent messages with the same group key being deduplicated by the SNS default deduplication window.
 
-<a id="nestedblock--spec--sns_v1--sigv4"></a>
+<a id="nestedatt--spec--sns_v1--sigv4"></a>
 ### Nested Schema for `spec.sns_v1.sigv4`
 
 Optional:
@@ -804,46 +805,52 @@ Optional:
 - `basic_auth_user` (String) HTTP Basic Authentication - Username
 - `disable_resolve_message` (Boolean) Whether to disable sending resolve messages. Defaults to `false`.
 - `headers` (Map of String) Optionally provide extra headers to be used in the request.
-- `hmac_config` (Block, Optional) HMAC signature configuration options (see [below for nested schema](#nestedblock--spec--webhook_v1--hmac_config))
-- `http_config` (Block, Optional) Common HTTP client options. (see [below for nested schema](#nestedblock--spec--webhook_v1--http_config))
+- `hmac_config` (Attributes) HMAC signature configuration options (see [below for nested schema](#nestedatt--spec--webhook_v1--hmac_config))
+- `http_config` (Attributes) Common HTTP client options. (see [below for nested schema](#nestedatt--spec--webhook_v1--http_config))
 - `http_method` (String) HTTP Method
 - `max_alerts` (Number) Max alerts to include in a notification. Remaining alerts in the same batch will be ignored above this number. 0 means no limit.
 - `message` (String) Templated message to be used in the payload's "message" field.
-- `payload` (Block, Optional) Optionally provide a templated payload. Overrides 'Message' and 'Title' field. (see [below for nested schema](#nestedblock--spec--webhook_v1--payload))
+- `payload` (Attributes) Optionally provide a templated payload. Overrides 'Message' and 'Title' field. (see [below for nested schema](#nestedatt--spec--webhook_v1--payload))
 - `title` (String) Templated title of the message.
-- `tls_config` (Block, Optional) TLS configuration options (see [below for nested schema](#nestedblock--spec--webhook_v1--tls_config))
+- `tls_config` (Attributes) TLS configuration options (see [below for nested schema](#nestedatt--spec--webhook_v1--tls_config))
 
-<a id="nestedblock--spec--webhook_v1--hmac_config"></a>
+<a id="nestedatt--spec--webhook_v1--hmac_config"></a>
 ### Nested Schema for `spec.webhook_v1.hmac_config`
+
+Required:
+
+- `secret` (String, Sensitive) Secret
 
 Optional:
 
 - `header` (String) The header in which the HMAC signature will be included.
-- `secret` (String, Sensitive) Secret Required when the block is set.
 - `timestamp_header` (String) If set, the timestamp will be included in the HMAC signature. The value should be the name of the header to use.
 
 
-<a id="nestedblock--spec--webhook_v1--http_config"></a>
+<a id="nestedatt--spec--webhook_v1--http_config"></a>
 ### Nested Schema for `spec.webhook_v1.http_config`
 
 Optional:
 
-- `oauth2` (Block, Optional) OAuth2 configuration options (see [below for nested schema](#nestedblock--spec--webhook_v1--http_config--oauth2))
+- `oauth2` (Attributes) OAuth2 configuration options (see [below for nested schema](#nestedatt--spec--webhook_v1--http_config--oauth2))
 
-<a id="nestedblock--spec--webhook_v1--http_config--oauth2"></a>
+<a id="nestedatt--spec--webhook_v1--http_config--oauth2"></a>
 ### Nested Schema for `spec.webhook_v1.http_config.oauth2`
+
+Required:
+
+- `client_id` (String) Client ID to use when authenticating.
+- `client_secret` (String, Sensitive) Client secret to use when authenticating.
+- `token_url` (String) URL for the access token endpoint.
 
 Optional:
 
-- `client_id` (String) Client ID to use when authenticating. Required when the block is set.
-- `client_secret` (String, Sensitive) Client secret to use when authenticating. Required when the block is set.
 - `endpoint_params` (Map of String) Optional parameters to append to the access token request.
-- `proxy_config` (Block, Optional) Optional proxy configuration. (see [below for nested schema](#nestedblock--spec--webhook_v1--http_config--oauth2--proxy_config))
+- `proxy_config` (Attributes) Optional proxy configuration. (see [below for nested schema](#nestedatt--spec--webhook_v1--http_config--oauth2--proxy_config))
 - `scopes` (List of String) Optional scopes to request when obtaining an access token.
-- `tls_config` (Block, Optional) Optional TLS configuration options for OAuth2 requests. (see [below for nested schema](#nestedblock--spec--webhook_v1--http_config--oauth2--tls_config))
-- `token_url` (String) URL for the access token endpoint. Required when the block is set.
+- `tls_config` (Attributes) Optional TLS configuration options for OAuth2 requests. (see [below for nested schema](#nestedatt--spec--webhook_v1--http_config--oauth2--tls_config))
 
-<a id="nestedblock--spec--webhook_v1--http_config--oauth2--proxy_config"></a>
+<a id="nestedatt--spec--webhook_v1--http_config--oauth2--proxy_config"></a>
 ### Nested Schema for `spec.webhook_v1.http_config.oauth2.proxy_config`
 
 Optional:
@@ -854,7 +861,7 @@ Optional:
 - `proxy_url` (String) HTTP proxy server to use to connect to the targets.
 
 
-<a id="nestedblock--spec--webhook_v1--http_config--oauth2--tls_config"></a>
+<a id="nestedatt--spec--webhook_v1--http_config--oauth2--tls_config"></a>
 ### Nested Schema for `spec.webhook_v1.http_config.oauth2.tls_config`
 
 Optional:
@@ -867,16 +874,19 @@ Optional:
 
 
 
-<a id="nestedblock--spec--webhook_v1--payload"></a>
+<a id="nestedatt--spec--webhook_v1--payload"></a>
 ### Nested Schema for `spec.webhook_v1.payload`
+
+Required:
+
+- `template` (String) Custom payload template.
 
 Optional:
 
-- `template` (String) Custom payload template. Required when the block is set.
 - `vars` (Map of String) Optionally provide a variables to be used in the payload template. They will be available in the template as `.Vars.<variable_name>`.
 
 
-<a id="nestedblock--spec--webhook_v1--tls_config"></a>
+<a id="nestedatt--spec--webhook_v1--tls_config"></a>
 ### Nested Schema for `spec.webhook_v1.tls_config`
 
 Optional:
