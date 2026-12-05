@@ -762,7 +762,7 @@ func receiverTypeCases() []receiverTypeCase {
   qos            = "1"
   retain         = true
 
-  tls_config {
+  tls_config = {
     insecure_skip_verify = true
   }`,
 				settings: map[string]any{
@@ -1015,7 +1015,7 @@ func receiverTypeCases() []receiverTypeCase {
   message   = "message"
   attributes = { key = "value" }
 
-  sigv4 {
+  sigv4 = {
     region     = "us-east-1"
     access_key = "access"
     secret_key = "secret"
@@ -1167,34 +1167,34 @@ func receiverTypeCases() []receiverTypeCase {
   title               = "title"
   message             = "message"
 
-  payload {
+  payload = {
     template = "{{ .Message }}"
     vars     = { key = "value" }
   }
 
-  tls_config {
+  tls_config = {
     insecure_skip_verify = true
   }
 
-  hmac_config {
+  hmac_config = {
     secret           = "hmac-secret"
     header           = "X-Signature"
     timestamp_header = "X-Timestamp"
   }
 
-  http_config {
-    oauth2 {
+  http_config = {
+    oauth2 = {
       token_url       = "https://example.com/oauth/token"
       client_id       = "grafana"
       client_secret   = "client-secret"
       scopes          = ["one", "two"]
       endpoint_params = { audience = "grafana" }
 
-      tls_config {
+      tls_config = {
         insecure_skip_verify = true
       }
 
-      proxy_config {
+      proxy_config = {
         proxy_url            = "https://proxy.example.com"
         no_proxy             = "localhost"
         proxy_connect_header = { "X-Proxy" = "value" }
