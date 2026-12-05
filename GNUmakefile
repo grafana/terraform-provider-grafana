@@ -154,6 +154,9 @@ codeowners:
 codeowners-check:
 	go run ./tools/codeowners --check
 
+label-prs: ## Label PRs by affected resources (PRS="1 2", DRY_RUN=1)
+	./scripts/label-pr-resources.sh $(if $(DRY_RUN),--dry-run) $(PRS)
+
 linkcheck:
 	docker run --rm --entrypoint sh -v "$$PWD:$$PWD" -w "$$PWD" python:3.11-alpine -c "pip3 install linkchecker && linkchecker --config .linkcheckerrc docs"
 

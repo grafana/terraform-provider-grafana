@@ -16,15 +16,18 @@
 // Flags:
 //
 //	--check     Compare generated output against existing .github/CODEOWNERS; exit 1 if different
+//	--labels    Read changed file paths from stdin and print the r/ and ds/ labels they map to
 //	--root DIR  Repository root directory (default: ".")
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // catalogEntity represents a Backstage catalog YAML document.
@@ -60,10 +63,17 @@ type rule struct {
 
 func main() {
 	check := flag.Bool("check", false, "compare generated output against existing .github/CODEOWNERS; exit 1 if different")
+	labels := flag.Bool("labels", false, "read changed file paths from stdin and print the resource labels they map to")
 	root := flag.String("root", ".", "repository root directory")
 	flag.Parse()
 
-	if err := run(*root, *check); err != nil {
+	var err error
+	if *labels {
+		err = runLabels(*root)
+	} else {
+		err = run(*root, *check)
+	}
+	if err != nil {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
 		os.Exit(1)
 	}
@@ -82,11 +92,13 @@ func readStaticRules(path string) (string, error) {
 	return string(data), nil
 }
 
-func run(root string, check bool) error {
+// loadComponents parses the catalog files and scans Go sources to map each
+// component to the files that register it.
+func loadComponents(root string) ([]component, error) {
 	// Parse root catalog-info.yaml
 	targets, err := parseRootCatalog(filepath.Join(root, "catalog-info.yaml"))
 	if err != nil {
-		return fmt.Errorf("parsing root catalog: %w", err)
+		return nil, fmt.Errorf("parsing root catalog: %w", err)
 	}
 
 	// Parse all per-package catalog files
@@ -95,14 +107,45 @@ func run(root string, check bool) error {
 		path := filepath.Join(root, filepath.Clean(target))
 		comps, err := parseCatalogFile(path)
 		if err != nil {
-			return fmt.Errorf("parsing %s: %w", target, err)
+			return nil, fmt.Errorf("parsing %s: %w", target, err)
 		}
 		components = append(components, comps...)
 	}
 
 	// Scan Go source files to find which files contain each resource name
 	if err := scanGoFiles(root, components); err != nil {
-		return fmt.Errorf("scanning Go files: %w", err)
+		return nil, fmt.Errorf("scanning Go files: %w", err)
+	}
+	return components, nil
+}
+
+func runLabels(root string) error {
+	components, err := loadComponents(root)
+	if err != nil {
+		return err
+	}
+
+	var paths []string
+	scanner := bufio.NewScanner(os.Stdin)
+	for scanner.Scan() {
+		if line := strings.TrimSpace(scanner.Text()); line != "" {
+			paths = append(paths, line)
+		}
+	}
+	if err := scanner.Err(); err != nil {
+		return fmt.Errorf("reading stdin: %w", err)
+	}
+
+	for _, l := range labelsForPaths(components, paths) {
+		fmt.Println(l)
+	}
+	return nil
+}
+
+func run(root string, check bool) error {
+	components, err := loadComponents(root)
+	if err != nil {
+		return err
 	}
 
 	// Validate
