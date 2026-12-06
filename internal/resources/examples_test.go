@@ -47,6 +47,12 @@ func TestAccExamples(t *testing.T) { //nolint:gocyclo
 					testutils.CheckOSSTestsEnabled(t, ">=13.0.0")
 				case strings.Contains(filename, "grafana_apps_notifications_routingtree"):
 					testutils.CheckOSSTestsEnabled(t, ">=13.1.0") // requires the alertingMultiplePolicies feature toggle
+				case strings.Contains(filename, "grafana_apps_notifications_timeinterval"):
+					testutils.CheckOSSTestsEnabled(t, ">=13.4.0") // older servers reject a client-set metadata.uid
+				case strings.Contains(filename, "grafana_apps_notifications_receiver"):
+					testutils.CheckOSSTestsEnabled(t, ">=13.4.0") // older servers reject a client-set metadata.uid
+				case strings.Contains(filename, "grafana_apps_notifications_templategroup"):
+					testutils.CheckOSSTestsEnabled(t, ">=13.4.0") // older servers reject a client-set metadata.uid
 				default:
 					testutils.CheckOSSTestsEnabled(t, ">=11.0.0") // Only run on latest OSS version. The examples should be updated to reflect their latest working config.
 				}
@@ -267,7 +273,7 @@ func TestAccExamples(t *testing.T) { //nolint:gocyclo
 					}
 
 					resource.Test(t, resource.TestCase{
-						ProtoV5ProviderFactories: testutils.ProtoV5ProviderFactories,
+						ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
 						Steps: []resource.TestStep{{
 							Config: config,
 						}},

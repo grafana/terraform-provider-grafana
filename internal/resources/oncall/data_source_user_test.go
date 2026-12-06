@@ -16,11 +16,41 @@ func TestAccDataSourceUser_Basic(t *testing.T) {
 	username := fmt.Sprintf("test-acc-%s", acctest.RandString(8))
 
 	resource.ParallelTest(t, resource.TestCase{
-		ProtoV5ProviderFactories: testutils.ProtoV5ProviderFactories,
+		ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			{
 				Config:      testAccDataSourceUserConfig(username),
 				ExpectError: regexp.MustCompile(`couldn't find a user`),
+			},
+		},
+	})
+}
+
+// TestAccDataSourceUser_Teams looks a user up by the username the plural data
+// source reports, so the two stay consistent about what a user is.
+func TestAccDataSourceUser_Teams(t *testing.T) {
+	testutils.CheckCloudInstanceTestsEnabled(t)
+
+	resource.ParallelTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{
+				Config: `
+data "grafana_oncall_users" "test-acc-all" {}
+
+data "grafana_oncall_user" "test-acc-first" {
+	username = data.grafana_oncall_users.test-acc-all.users[0].username
+}
+`,
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttrPair(
+						"data.grafana_oncall_user.test-acc-first", "id",
+						"data.grafana_oncall_users.test-acc-all", "users.0.id",
+					),
+					// Empty rather than null for a user on no team. A null list is
+					// left out of state entirely, so a missing count is a regression.
+					resource.TestCheckResourceAttrSet("data.grafana_oncall_user.test-acc-first", "teams.#"),
+				),
 			},
 		},
 	})
