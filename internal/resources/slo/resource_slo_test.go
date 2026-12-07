@@ -31,7 +31,7 @@ func TestAccResourceSlo(t *testing.T) {
 
 	var slo slo.SloV00Slo
 	resource.Test(t, resource.TestCase{
-		ProtoV5ProviderFactories: testutils.ProtoV5ProviderFactories,
+		ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
 		// Implicitly tests destroy
 		CheckDestroy: testAccSloCheckDestroy(&slo),
 		Steps: []resource.TestStep{
@@ -298,6 +298,30 @@ func TestAccResourceSlo(t *testing.T) {
 				),
 			},
 			{
+				// Tests the custom dashboard UID
+				Config: testutils.TestAccExample(t, "resources/grafana_slo/resource_custom_dashboard.tf"),
+				Check: resource.ComposeTestCheckFunc(
+					testAccSloCheckExists("grafana_slo.custom_dashboard", &slo),
+					resource.TestCheckResourceAttr("grafana_slo.custom_dashboard", "custom_dashboard_uid", "my-service-overview"),
+				),
+			},
+			{
+				ResourceName:      "grafana_slo.custom_dashboard",
+				ImportState:       true,
+				ImportStateVerify: true,
+			},
+			{
+				// Tests that dropping custom_dashboard_uid from the config clears it
+				// rather than leaving the previous value stranded in state.
+				Config: testutils.TestAccExampleWithReplace(t, "resources/grafana_slo/resource_custom_dashboard.tf", map[string]string{
+					`custom_dashboard_uid = "my-service-overview"`: "",
+				}),
+				Check: resource.ComposeTestCheckFunc(
+					testAccSloCheckExists("grafana_slo.custom_dashboard", &slo),
+					resource.TestCheckNoResourceAttr("grafana_slo.custom_dashboard", "custom_dashboard_uid"),
+				),
+			},
+			{
 				// Tests Asserts Integration
 				Config: testutils.TestAccExampleWithReplace(t, "resources/grafana_slo/resource_asserts.tf", map[string]string{
 					"Asserts SLO Example": randomName + " - Asserts",
@@ -330,7 +354,7 @@ func TestAccSLO_recreate(t *testing.T) {
 		"Terraform Testing": randomName,
 	})
 	resource.Test(t, resource.TestCase{
-		ProtoV5ProviderFactories: testutils.ProtoV5ProviderFactories,
+		ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
 
 		// Implicitly tests destroy
 		CheckDestroy: testAccSloCheckDestroy(&slo),
@@ -825,7 +849,7 @@ func TestAccResourceInvalidSlo(t *testing.T) {
 	testutils.CheckCloudInstanceTestsEnabled(t)
 
 	resource.Test(t, resource.TestCase{
-		ProtoV5ProviderFactories: testutils.ProtoV5ProviderFactories,
+		ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			{
 				Config:      sloObjectivesInvalid,
@@ -842,6 +866,56 @@ func TestAccResourceInvalidSlo(t *testing.T) {
 			{
 				Config:      graphiteBadFormat,
 				ExpectError: regexp.MustCompile("Error: Unable to create SLO"),
+			},
+		},
+	})
+}
+
+// sloWithUUID returns a minimal SLO config with a custom uuid. The API only
+// accepts uuids of at most 21 characters made of lowercase letters and digits.
+func sloWithUUID(uuid string) string {
+	return fmt.Sprintf(`
+resource "grafana_slo" "invalid_uuid" {
+  uuid        = %q
+  name        = "Test SLO invalid uuid"
+  description = "Description Test SLO"
+  query {
+    freeform {
+      query = "sum(rate(apiserver_request_total{code!=\"500\"}[$__rate_interval])) / sum(rate(apiserver_request_total[$__rate_interval]))"
+    }
+    type = "freeform"
+  }
+  destination_datasource {
+    uid = "grafanacloud-prom"
+  }
+  objectives {
+    value  = 0.995
+    window = "28d"
+  }
+}
+`, uuid)
+}
+
+// TestAccResourceInvalidSloUUID checks that custom uuids breaking the API rules
+// (grafana/slo pkg/processor/slo_processor.go) are rejected and that the API
+// message reaches the user.
+func TestAccResourceInvalidSloUUID(t *testing.T) {
+	testutils.CheckCloudInstanceTestsEnabled(t)
+
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{
+				Config:      sloWithUUID("ABC123"),
+				ExpectError: regexp.MustCompile("contains invalid characters"),
+			},
+			{
+				Config:      sloWithUUID("abc-123"),
+				ExpectError: regexp.MustCompile("contains invalid characters"),
+			},
+			{
+				Config:      sloWithUUID(strings.Repeat("a", 22)),
+				ExpectError: regexp.MustCompile("too long"),
 			},
 		},
 	})
@@ -1012,7 +1086,7 @@ func TestAccResourceSloWithCustomUUID(t *testing.T) {
 
 	var slo slo.SloV00Slo
 	resource.Test(t, resource.TestCase{
-		ProtoV5ProviderFactories: testutils.ProtoV5ProviderFactories,
+		ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
 		CheckDestroy:             testAccSloCheckDestroy(&slo),
 		Steps: []resource.TestStep{
 			{

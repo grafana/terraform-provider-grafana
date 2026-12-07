@@ -25,7 +25,7 @@ func TestAccIncidentCustomField_basic(t *testing.T) {
 	var fieldID string
 
 	resource.Test(t, resource.TestCase{
-		ProtoV5ProviderFactories: testutils.ProtoV5ProviderFactories,
+		ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
 		CheckDestroy:             checkIncidentCustomFieldDestroyed(&fieldID),
 		Steps: []resource.TestStep{
 			{
@@ -116,7 +116,7 @@ func TestAccIncidentCustomField_selectOptions(t *testing.T) {
 	var fieldID, lowOptionID string
 
 	resource.Test(t, resource.TestCase{
-		ProtoV5ProviderFactories: testutils.ProtoV5ProviderFactories,
+		ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
 		CheckDestroy:             checkIncidentCustomFieldDestroyed(&fieldID),
 		Steps: []resource.TestStep{
 			{
@@ -184,7 +184,7 @@ func TestAccIncidentCustomField_archived(t *testing.T) {
 	var fieldID string
 
 	resource.Test(t, resource.TestCase{
-		ProtoV5ProviderFactories: testutils.ProtoV5ProviderFactories,
+		ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
 		CheckDestroy:             checkIncidentCustomFieldDestroyed(&fieldID),
 		Steps: []resource.TestStep{
 			{
