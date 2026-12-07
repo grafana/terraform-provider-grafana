@@ -438,18 +438,26 @@ func createOnCallClient(providerConfig ProviderConfig) (*onCallAPI.Client, error
 func getOnCallRetryClient(providerConfig ProviderConfig, httpClient *http.Client) *http.Client {
 	retryClient := newRetryClient(providerConfig, httpClient)
 	retryClient.Backoff = onCallBackoff
+	// Return the last response once retries run out, so the OnCall client
+	// reports its status and message instead of a nested "giving up" error.
+	retryClient.ErrorHandler = retryablehttp.PassthroughErrorHandler
 	return retryClient.StandardClient()
 }
 
 func onCallBackoff(minWait, maxWait time.Duration, attemptNum int, resp *http.Response) time.Duration {
-	sleep := maxWait
-	if exp := math.Pow(2, float64(attemptNum)) * float64(minWait); exp < float64(maxWait) {
-		// Jitter between half and the full exponential delay.
-		sleep = time.Duration(exp/2 + rand.Float64()*exp/2) //nolint:gosec // jitter does not need a secure source
-	}
 	// With zero bounds DefaultBackoff only returns the Retry-After delay, if any.
-	if retryAfter := retryablehttp.DefaultBackoff(0, 0, 0, resp); retryAfter > sleep {
-		sleep = retryAfter
+	retryAfter := retryablehttp.DefaultBackoff(0, 0, 0, resp)
+	if minWait >= maxWait {
+		// retry_wait sets a fixed wait.
+		return max(maxWait, retryAfter)
+	}
+	exp := math.Min(math.Pow(2, float64(attemptNum))*float64(minWait), float64(maxWait))
+	// Jitter between half and the full exponential delay.
+	sleep := time.Duration(exp/2 + rand.Float64()*exp/2) //nolint:gosec // jitter does not need a secure source
+	if retryAfter > 0 {
+		// Retry-After is a floor. Jitter above it keeps clients that got the
+		// same value from retrying at the same moment.
+		sleep = max(sleep, retryAfter+time.Duration(rand.Float64()*exp/2)) //nolint:gosec // jitter does not need a secure source
 	}
 	return sleep
 }
