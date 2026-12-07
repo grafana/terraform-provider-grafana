@@ -41,6 +41,7 @@ func DataSources() []*common.DataSource {
 	dataSources = append(dataSources, fleetmanagement.DataSources...)
 	dataSources = append(dataSources, frontendo11y.DataSources...)
 	dataSources = append(dataSources, asserts.DataSources...)
+	dataSources = append(dataSources, appplatformgeneric.PluginSettingsDataSource)
 	return dataSources
 }
 
