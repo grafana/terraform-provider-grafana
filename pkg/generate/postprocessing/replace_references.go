@@ -1,11 +1,17 @@
 package postprocessing
 
 import (
+	"encoding/json"
 	"fmt"
+	"reflect"
 	"strings"
 
+	"github.com/hashicorp/hcl/v2"
+	"github.com/hashicorp/hcl/v2/hclsyntax"
 	"github.com/hashicorp/hcl/v2/hclwrite"
 	tfjson "github.com/hashicorp/terraform-json"
+	"github.com/zclconf/go-cty/cty"
+	ctyjson "github.com/zclconf/go-cty/cty/json"
 )
 
 // knownReferences is a map of all resource fields that can be referenced from another resource.
@@ -207,43 +213,32 @@ func ReplaceReferences(fpath string, plannedState *tfjson.Plan, extraKnownRefere
 func replaceReferencesInBody(body *hclwrite.Body, resourceType, attrPrefix string, values map[string]any, knownReferences []string, plannedResources []*tfjson.StateResource) {
 	for attrName := range body.Attributes() {
 		attrPath := attrPrefix + attrName
-		attrValue := values[attrName]
-		attrReplaced := false
 
-		// Check the field name. If it has a possible reference, we have to search for it in the resources
-		for _, ref := range knownReferences {
-			if attrReplaced {
-				break
-			}
-
-			refFrom := strings.Split(ref, "=")[0]
-			refTo := strings.Split(ref, "=")[1]
-			hasPossibleReference := refFrom == fmt.Sprintf("%s.%s", resourceType, attrPath) || refFrom == "*."+attrPath
-			if !hasPossibleReference {
-				continue
-			}
-
-			refToResource, refToAttr, _ := strings.Cut(refTo, ".")
-			refToAttrPath := strings.Split(refToAttr, ".")
-
-			for _, plannedResource := range plannedResources {
-				if plannedResource.Type != refToResource {
-					continue
-				}
-
-				valueFromRef := plannedValue(plannedResource.AttributeValues, refToAttrPath)
-				// If the value from the first block matches the value from the second block, we have a reference
-				if attrValue == valueFromRef {
-					// Replace the value with the reference
-					body.SetAttributeTraversal(attrName, traversal(plannedResource.Type, append([]string{plannedResource.Name}, refToAttrPath...)...))
-					attrReplaced = true
-					break
+		// List attributes (e.g. `mute_timings`) are matched element by element, so unmatched elements stay literal.
+		if list, ok := values[attrName].([]any); ok {
+			elems := make([]hclwrite.Tokens, 0, len(list))
+			replaced := false
+			for _, elem := range list {
+				if ref := findReference(resourceType, attrPath, elem, knownReferences, plannedResources); ref != nil {
+					elems = append(elems, hclwrite.TokensForTraversal(ref))
+					replaced = true
+				} else if str, ok := elem.(string); ok {
+					elems = append(elems, hclwrite.TokensForValue(cty.StringVal(str)))
 				}
 			}
+			// shortcut: only string elements are written back as literals, so a list holding other literal types is left as is.
+			if replaced && len(elems) == len(list) {
+				body.SetAttributeRaw(attrName, hclwrite.TokensForTuple(elems))
+			}
+			continue
+		}
+
+		if ref := findReference(resourceType, attrPath, values[attrName], knownReferences, plannedResources); ref != nil {
+			body.SetAttributeTraversal(attrName, ref)
 		}
 	}
 
-	// Nested blocks are planned as a list of objects (one per block, in order), or as a single object.
+	// Nested blocks are planned as a list of objects, or as a single object.
 	blockIndex := map[string]int{}
 	for _, block := range body.Blocks() {
 		blockType := block.Type()
@@ -255,9 +250,7 @@ func replaceReferencesInBody(body *hclwrite.Body, resourceType, attrPrefix strin
 		case map[string]any:
 			blockValues = v
 		case []any:
-			if i < len(v) {
-				blockValues, _ = v[i].(map[string]any)
-			}
+			blockValues = plannedBlock(block.Body(), v, i)
 		}
 		if blockValues == nil {
 			continue
@@ -266,18 +259,84 @@ func replaceReferencesInBody(body *hclwrite.Body, resourceType, attrPrefix strin
 	}
 }
 
-// plannedValue returns the value at path in a planned resource's attributes, stepping into nested blocks.
-func plannedValue(values map[string]any, path []string) any {
+// findReference returns a traversal to the planned resource attribute that value refers to, or nil if there is none.
+func findReference(resourceType, attrPath string, value any, knownReferences []string, plannedResources []*tfjson.StateResource) hcl.Traversal {
+	for _, ref := range knownReferences {
+		refFrom, refTo, _ := strings.Cut(ref, "=")
+		hasPossibleReference := refFrom == fmt.Sprintf("%s.%s", resourceType, attrPath) || refFrom == "*."+attrPath
+		if !hasPossibleReference {
+			continue
+		}
+
+		refToResource, refToAttr, _ := strings.Cut(refTo, ".")
+		refToAttrPath := strings.Split(refToAttr, ".")
+
+		for _, plannedResource := range plannedResources {
+			if plannedResource.Type != refToResource {
+				continue
+			}
+
+			valueFromRef, refTraversal := plannedValue(plannedResource.AttributeValues, refToAttrPath)
+			// If the value from the first block matches the value from the second block, we have a reference
+			if value == valueFromRef {
+				return append(traversal(plannedResource.Type, plannedResource.Name), refTraversal...)
+			}
+		}
+	}
+	return nil
+}
+
+// plannedBlock returns the element of list planned for the i-th block of its type. Sets (e.g. `permissions`) are not
+// planned in HCL block order, so the element must also match the block's literal attributes.
+func plannedBlock(body *hclwrite.Body, list []any, i int) map[string]any {
+	for j := range list {
+		elem, _ := list[(i+j)%len(list)].(map[string]any)
+		if elem != nil && matchesLiterals(body, elem) {
+			return elem
+		}
+	}
+	return nil
+}
+
+// matchesLiterals reports whether every literal attribute of body equals the planned value in values.
+func matchesLiterals(body *hclwrite.Body, values map[string]any) bool {
+	for name, attr := range body.Attributes() {
+		expr, diags := hclsyntax.ParseExpression(attr.Expr().BuildTokens(nil).Bytes(), "", hcl.InitialPos)
+		if diags.HasErrors() {
+			continue
+		}
+		val, diags := expr.Value(nil)
+		if diags.HasErrors() || val.IsNull() || !val.IsWhollyKnown() {
+			continue
+		}
+		b, err := ctyjson.Marshal(val, val.Type())
+		if err != nil {
+			continue
+		}
+		var literal any
+		if err := json.Unmarshal(b, &literal); err == nil && !reflect.DeepEqual(literal, values[name]) {
+			return false
+		}
+	}
+	return true
+}
+
+// plannedValue returns the value at path in a planned resource's attributes, stepping into nested blocks,
+// and the traversal to it. Single-element lists (SDKv2 blocks with MaxItems: 1) are indexed with [0].
+func plannedValue(values map[string]any, path []string) (any, hcl.Traversal) {
 	var v any = values
+	var tr hcl.Traversal
 	for _, key := range path {
 		if list, ok := v.([]any); ok && len(list) == 1 {
 			v = list[0]
+			tr = append(tr, hcl.TraverseIndex{Key: cty.NumberIntVal(0)})
 		}
 		m, ok := v.(map[string]any)
 		if !ok {
-			return nil
+			return nil, nil
 		}
 		v = m[key]
+		tr = append(tr, hcl.TraverseAttr{Name: key})
 	}
-	return v
+	return v, tr
 }

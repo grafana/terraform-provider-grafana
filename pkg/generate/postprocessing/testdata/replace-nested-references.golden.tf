@@ -28,3 +28,35 @@ resource "grafana_apps_provisioning_repository_v0alpha1" "repo" {
     }
   }
 }
+
+resource "grafana_team" "viewers" {
+  name = "viewers"
+}
+
+resource "grafana_team" "admins" {
+  name = "admins"
+}
+
+resource "grafana_dashboard_permission" "perm" {
+  dashboard_uid = "dash"
+  permissions {
+    team_id    = grafana_team.viewers.id
+    permission = "View"
+  }
+  permissions {
+    team_id    = grafana_team.admins.id
+    permission = "Admin"
+  }
+}
+
+resource "grafana_mute_timing" "weekend" {
+  name = "weekend"
+}
+
+resource "grafana_notification_policy" "np" {
+  group_by = ["..."]
+  policy {
+    mute_timings   = [grafana_mute_timing.weekend.name, "unknown"]
+    active_timings = ["unknown"]
+  }
+}
