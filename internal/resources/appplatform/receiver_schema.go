@@ -48,6 +48,11 @@ func newReceiverDefinition() (*receiverDefinition, schema.SingleNestedBlock, err
 		d.byTypeVersion[receiverIntegrationKey{t.APIType, t.Version}] = t
 	}
 
+	integrationBlocks, err := receiverIntegrationBlocks(integrationTypes)
+	if err != nil {
+		return nil, schema.SingleNestedBlock{}, err
+	}
+
 	spec := schema.SingleNestedBlock{
 		Attributes: map[string]schema.Attribute{
 			receiverTitleAttr: schema.StringAttribute{
@@ -61,7 +66,7 @@ func newReceiverDefinition() (*receiverDefinition, schema.SingleNestedBlock, err
 				Description: "Set to `true` to allow editing this resource from other sources (UI, API). Defaults to `false`, which locks the resource to Terraform management only.",
 			},
 		},
-		Blocks: receiverIntegrationBlocks(integrationTypes),
+		Blocks: integrationBlocks,
 	}
 	specType, ok := spec.Type().(types.ObjectType)
 	if !ok {
@@ -110,7 +115,7 @@ func validateReceiverIntegrationNames(integrationTypes []integrationschemas.Inte
 }
 
 // receiverIntegrationBlocks builds the spec blocks, one repeated block per exposed integration type.
-func receiverIntegrationBlocks(integrationTypes []integrationschemas.IntegrationType) map[string]schema.Block {
+func receiverIntegrationBlocks(integrationTypes []integrationschemas.IntegrationType) (map[string]schema.Block, error) {
 	blocks := make(map[string]schema.Block, len(integrationTypes))
 	for _, t := range integrationTypes {
 		attrs := map[string]schema.Attribute{
@@ -126,7 +131,9 @@ func receiverIntegrationBlocks(integrationTypes []integrationschemas.Integration
 			},
 		}
 		nestedBlocks := map[string]schema.Block{}
-		addReceiverFields(attrs, nestedBlocks, t.Fields, false)
+		if err := addReceiverFields(attrs, nestedBlocks, t.Fields); err != nil {
+			return nil, fmt.Errorf("integration type %q: %w", t.APIType, err)
+		}
 
 		blocks[t.TFName] = schema.ListNestedBlock{
 			Description: fmt.Sprintf("A %s integration, using version `%s` of its settings.", t.Name, t.Version),
@@ -136,27 +143,27 @@ func receiverIntegrationBlocks(integrationTypes []integrationschemas.Integration
 			},
 		}
 	}
-	return blocks
+	return blocks, nil
 }
 
-// addReceiverFields adds the attributes and blocks of fields. insideObject is whether the fields
-// are in a single nested block (an optional block, like webhook payload).
-func addReceiverFields(attrs map[string]schema.Attribute, blocks map[string]schema.Block, fields []*integrationschemas.Field, insideObject bool) {
+// addReceiverFields adds the attributes and blocks of fields. An object field (like webhook
+// payload) is an optional SingleNestedAttribute whose own fields keep their Required flags: they
+// are only checked when the object is set.
+func addReceiverFields(attrs map[string]schema.Attribute, blocks map[string]schema.Block, fields []*integrationschemas.Field) error {
 	for _, f := range fields {
 		switch f.Kind {
 		case integrationschemas.KindObject:
-			nestedAttrs := map[string]schema.Attribute{}
-			nestedBlocks := map[string]schema.Block{}
-			addReceiverFields(nestedAttrs, nestedBlocks, f.Children, true)
-			blocks[f.TFName] = schema.SingleNestedBlock{
-				Description: f.Description,
-				Attributes:  nestedAttrs,
-				Blocks:      nestedBlocks,
+			a, err := receiverObjectAttribute(f)
+			if err != nil {
+				return err
 			}
+			attrs[f.TFName] = a
 		case integrationschemas.KindObjectList:
 			nestedAttrs := map[string]schema.Attribute{}
 			nestedBlocks := map[string]schema.Block{}
-			addReceiverFields(nestedAttrs, nestedBlocks, f.Children, insideObject)
+			if err := addReceiverFields(nestedAttrs, nestedBlocks, f.Children); err != nil {
+				return err
+			}
 			blocks[f.TFName] = schema.ListNestedBlock{
 				Description: f.Description,
 				NestedObject: schema.NestedBlockObject{
@@ -165,25 +172,35 @@ func addReceiverFields(attrs map[string]schema.Attribute, blocks map[string]sche
 				},
 			}
 		default:
-			attrs[f.TFName] = receiverAttribute(f, insideObject)
+			attrs[f.TFName] = receiverAttribute(f)
 		}
 	}
+	return nil
 }
 
-// receiverAttribute returns the Terraform attribute of a field that is not a nested block.
-//
-// The framework validates the required attributes of a single nested block even when the block is
-// not configured (https://github.com/hashicorp/terraform-plugin-framework/issues/740), so inside
-// one (insideObject) required fields are optional in the schema, and Grafana reports a missing
-// value when the block is used. A SingleNestedAttribute, which needs protocol version 6, would let
-// these fields be required again.
-func receiverAttribute(f *integrationschemas.Field, insideObject bool) schema.Attribute {
-	desc := f.Description
-	required := f.Required && !insideObject
-	if f.Required && insideObject {
-		desc += " Required when the block is set."
+// receiverObjectAttribute returns the optional SingleNestedAttribute of an object field. Attributes
+// cannot contain blocks, so a list of objects inside an object is not supported.
+func receiverObjectAttribute(f *integrationschemas.Field) (schema.SingleNestedAttribute, error) {
+	nestedAttrs := map[string]schema.Attribute{}
+	nestedBlocks := map[string]schema.Block{}
+	if err := addReceiverFields(nestedAttrs, nestedBlocks, f.Children); err != nil {
+		return schema.SingleNestedAttribute{}, err
 	}
-	optional, sensitive := !required, f.Sensitive
+	if len(nestedBlocks) > 0 {
+		return schema.SingleNestedAttribute{}, fmt.Errorf("object field %q contains a list of objects, which a nested attribute cannot hold", f.TFName)
+	}
+	return schema.SingleNestedAttribute{
+		Description: f.Description,
+		Optional:    true,
+		Sensitive:   f.Sensitive,
+		Attributes:  nestedAttrs,
+	}, nil
+}
+
+// receiverAttribute returns the Terraform attribute of a field that is not a nested object.
+func receiverAttribute(f *integrationschemas.Field) schema.Attribute {
+	desc, required, sensitive := f.Description, f.Required, f.Sensitive
+	optional := !required
 	switch f.Kind {
 	case integrationschemas.KindInt:
 		a := schema.Int64Attribute{Optional: optional, Required: required, Sensitive: sensitive, Description: desc}
