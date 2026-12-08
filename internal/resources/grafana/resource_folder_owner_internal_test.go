@@ -383,23 +383,23 @@ func (f *ownerLifecycle) serveFolder(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodPatch {
 		raw, err := io.ReadAll(r.Body)
 		if err != nil {
-			http.Error(w, err.Error(), 400)
+			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
 		p, err := jsonpatch.DecodePatch(raw)
 		if err != nil {
-			http.Error(w, err.Error(), 400)
+			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
 		doc, _ := json.Marshal(f.folder)
 		doc, err = p.Apply(doc)
 		if err != nil {
-			http.Error(w, err.Error(), 409)
+			http.Error(w, err.Error(), http.StatusConflict)
 			return
 		}
 		var next metav1.PartialObjectMetadata
 		if err = json.Unmarshal(doc, &next); err != nil {
-			http.Error(w, err.Error(), 400)
+			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
 		f.patches++
