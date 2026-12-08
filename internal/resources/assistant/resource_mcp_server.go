@@ -21,9 +21,9 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
-	"github.com/grafana/terraform-provider-grafana/v4/internal/common"
-	"github.com/grafana/terraform-provider-grafana/v4/internal/common/assistantapi"
-	"github.com/grafana/terraform-provider-grafana/v4/internal/util"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/common"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/common/assistantapi"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/util"
 )
 
 const resourceMCPServerName = "grafana_assistant_mcp_server"

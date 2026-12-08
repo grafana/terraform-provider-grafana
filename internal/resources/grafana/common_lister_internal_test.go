@@ -8,7 +8,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/grafana/terraform-provider-grafana/v4/internal/common"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/common"
 )
 
 // newOrgListerTestServer serves two orgs (1 and 2). Requests scoped to org 2 are forbidden,

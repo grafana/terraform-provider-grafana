@@ -6,7 +6,7 @@ import (
 	"fmt"
 
 	"github.com/grafana/slo-openapi-client/go/slo"
-	"github.com/grafana/terraform-provider-grafana/v4/internal/common"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/common"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )

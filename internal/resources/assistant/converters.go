@@ -7,7 +7,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
-	"github.com/grafana/terraform-provider-grafana/v4/internal/common/assistantapi"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/common/assistantapi"
 )
 
 func listValueToStrings(ctx context.Context, list types.List) ([]string, diag.Diagnostics) {

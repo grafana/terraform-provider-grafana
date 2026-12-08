@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/grafana/terraform-provider-grafana/v4/internal/resources/appplatform/integrationschemas"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/resources/appplatform/integrationschemas"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"

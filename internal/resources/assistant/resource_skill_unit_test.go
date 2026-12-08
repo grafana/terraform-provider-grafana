@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/grafana/terraform-provider-grafana/v4/internal/common/assistantapi"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/common/assistantapi"
 )
 
 func TestUnitSkillToModelCommandState(t *testing.T) {
