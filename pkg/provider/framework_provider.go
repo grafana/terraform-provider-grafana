@@ -344,6 +344,7 @@ func (p *frameworkProvider) Resources(_ context.Context) []func() resource.Resou
 func (p *frameworkProvider) Functions(_ context.Context) []func() function.Function {
 	return []func() function.Function{
 		functions.NewK6BundleFunction,
+		functions.NewAdaptiveTracesDefaultPoliciesFunction,
 	}
 }
 
