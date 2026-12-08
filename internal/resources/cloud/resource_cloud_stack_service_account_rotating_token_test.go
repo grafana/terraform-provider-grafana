@@ -11,8 +11,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/terraform"
 
-	"github.com/grafana/terraform-provider-grafana/v4/internal/resources/cloud"
-	"github.com/grafana/terraform-provider-grafana/v4/internal/testutils"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/resources/cloud"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/testutils"
 )
 
 func TestAccGrafanaServiceAccountRotatingTokenFromCloud(t *testing.T) {

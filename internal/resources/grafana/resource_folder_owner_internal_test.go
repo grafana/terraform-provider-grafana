@@ -10,8 +10,8 @@ import (
 
 	sdk "github.com/grafana/grafana-app-sdk/resource"
 	goapi "github.com/grafana/grafana-openapi-client-go/client"
-	"github.com/grafana/terraform-provider-grafana/v4/internal/common"
-	appclient "github.com/grafana/terraform-provider-grafana/v4/internal/resources/appplatform/client"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/common"
+	appclient "github.com/grafana/terraform-provider-grafana/v5/internal/resources/appplatform/client"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"

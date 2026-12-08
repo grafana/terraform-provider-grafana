@@ -58,7 +58,7 @@ func TestUnitCheck_secretManagerEnabled(t *testing.T) {
 			if check.Settings.Http == nil {
 				t.Fatal("expected http settings to be set")
 			}
-			if got := check.Settings.Http.SecretManagerEnabled; got != tc.expected {
+			if got := check.Settings.Http.SecretManagerEnabled; got != tc.expected { //nolint:staticcheck // Verify the legacy request field is still forwarded.
 				t.Errorf("SecretManagerEnabled = %t, want %t", got, tc.expected)
 			}
 		})
@@ -124,7 +124,7 @@ func newSecretManagerCheckServer(t *testing.T, apiEnabled bool) *smapi.Client {
 				IpVersion:            sm.IpVersion_V4,
 				Method:               sm.HttpMethod_GET,
 				BearerToken:          "${secrets.my-api-token}",
-				SecretManagerEnabled: apiEnabled,
+				SecretManagerEnabled: apiEnabled, //nolint:staticcheck // Simulate an API response containing the legacy field.
 			}},
 		})
 	}))

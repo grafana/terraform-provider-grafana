@@ -16,7 +16,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
-	"github.com/grafana/terraform-provider-grafana/v4/internal/functions"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/functions"
 )
 
 type ProviderConfig struct {

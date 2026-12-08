@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/grafana/grafana/apps/alerting/rules/pkg/apis/alerting/v0alpha1"
-	"github.com/grafana/terraform-provider-grafana/v4/internal/util"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/util"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/stretchr/testify/require"
 )
