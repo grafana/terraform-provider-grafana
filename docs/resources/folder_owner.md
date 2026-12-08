@@ -4,7 +4,8 @@ page_title: "grafana_folder_owner Resource - terraform-provider-grafana"
 subcategory: "Grafana OSS"
 description: |-
   Manages the owning team of an existing Grafana folder, not its permissions or team membership. Requires the folder.grafana.app/v1beta1 API and folder storage that persists owner references (legacy storage does not).
-  The folder and team must belong to the same organization or Cloud stack. On self-hosted Grafana, service accounts use their own organization. With basic auth, set org_id to the folder's org_id when managing a non-default organization.
+  The folder and team must belong to the same organization or Cloud stack. On self-hosted Grafana, service accounts use their own organization. With basic auth, use the numeric org_id for a non-default organization. When switching from a token to basic auth, use that org ID instead of the token's 0 alias; refresh uses the namespace already saved in state.
+  A reassignment writes a unique terraform.grafana.com/folder-owner-operation annotation with the owner change. If the response is lost, the provider reads the folder once and only accepts a matching operation and owner. If it cannot confirm the write, verify the live owner before reimporting.
   Configure only one owner resource per folder. Import existing attachments. If a create fails, check whether Grafana attached the expected team before importing. A Team reference from another API group must be resolved first because Grafana's folder header does not distinguish API groups. Reassign the team in place; do not use create_before_destroy to replace an attachment on the same folder. Destroying this resource detaches the team last applied or imported, but leaves a team assigned outside Terraform in place. It does not delete the folder or team.
 ---
 
@@ -12,7 +13,9 @@ description: |-
 
 Manages the owning team of an existing Grafana folder, not its permissions or team membership. Requires the `folder.grafana.app/v1beta1` API and folder storage that persists owner references (legacy storage does not).
 
-The folder and team must belong to the same organization or Cloud stack. On self-hosted Grafana, service accounts use their own organization. With basic auth, set `org_id` to the folder's `org_id` when managing a non-default organization.
+The folder and team must belong to the same organization or Cloud stack. On self-hosted Grafana, service accounts use their own organization. With basic auth, use the numeric `org_id` for a non-default organization. When switching from a token to basic auth, use that org ID instead of the token's `0` alias; refresh uses the namespace already saved in state.
+
+A reassignment writes a unique `terraform.grafana.com/folder-owner-operation` annotation with the owner change. If the response is lost, the provider reads the folder once and only accepts a matching operation and owner. If it cannot confirm the write, verify the live owner before reimporting.
 
 Configure only one owner resource per folder. Import existing attachments. If a create fails, check whether Grafana attached the expected team before importing. A `Team` reference from another API group must be resolved first because Grafana's folder header does not distinguish API groups. Reassign the team in place; do not use `create_before_destroy` to replace an attachment on the same folder. Destroying this resource detaches the team last applied or imported, but leaves a team assigned outside Terraform in place. It does not delete the folder or team.
 
