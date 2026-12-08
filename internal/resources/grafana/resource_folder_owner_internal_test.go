@@ -14,6 +14,8 @@ import (
 	appclient "github.com/grafana/terraform-provider-grafana/v5/internal/resources/appplatform/client"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/stretchr/testify/require"
@@ -125,10 +127,56 @@ func TestUnitFolderOwnerValidatesBeforePatch(t *testing.T) {
 			r := folderOwnerResource{basePluginFrameworkResource{client: testGrafanaClient(t, srv.URL), commonClient: c, config: &goapi.TransportConfig{OrgID: 1}}}
 			data := folderOwnerModel{FolderUID: types.StringValue("f"), OrgID: types.StringValue("2"), TeamUID: types.StringValue(tc.teamUID)}
 			var diags diag.Diagnostics
-			r.reconcile(t.Context(), &data, tc.op, &diags)
+			cli, target := r.folderClient(t.Context(), data, &diags)
+			require.False(t, diags.HasError())
+			r.reconcile(t.Context(), cli, target, tc.teamUID, tc.op, &diags)
 			require.Equal(t, tc.wantPatches == 0, diags.HasError(), "%v", diags)
 			require.Equal(t, tc.wantSearches, searches.Load())
 			require.Equal(t, tc.wantPatches, patches.Load())
+		})
+	}
+}
+
+func TestUnitFolderOwnerOrgPlan(t *testing.T) {
+	ctx := t.Context()
+	var s resource.SchemaResponse
+	new(folderOwnerResource).Schema(ctx, resource.SchemaRequest{}, &s)
+	state := tfsdk.State{Schema: s.Schema}
+	oldOrg := types.StringValue("2")
+	require.False(t, state.Set(ctx, folderOwnerModel{OrgID: oldOrg, Namespace: types.StringValue("org-2")}).HasError())
+	for _, tc := range []struct {
+		name                   string
+		org                    types.String
+		basic, replace, denied bool
+	}{
+		{"omitted org", types.StringNull(), true, false, false},
+		{"unknown org with basic auth", types.StringUnknown(), true, true, false},
+		{"unknown org with token", types.StringUnknown(), false, false, false},
+		{"move with basic auth", types.StringValue("3"), true, true, false},
+		{"cannot move with token", types.StringValue("3"), false, false, true},
+		{"token alias", types.StringValue("0"), false, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := folderOwnerResource{basePluginFrameworkResource{config: &goapi.TransportConfig{}, commonClient: &common.Client{CanOverrideOrg: tc.basic}}}
+			if tc.basic {
+				r.config.OrgID = 1
+			}
+			req := planmodifier.StringRequest{State: state, Plan: tfsdk.Plan{Schema: s.Schema}, ConfigValue: tc.org, StateValue: oldOrg, PlanValue: tc.org}
+			if tc.org.IsNull() {
+				req.PlanValue = types.StringUnknown()
+			}
+			resp := planmodifier.StringResponse{PlanValue: req.PlanValue}
+			for _, m := range s.Schema.Attributes["org_id"].(schema.StringAttribute).PlanModifiers {
+				m.PlanModifyString(ctx, req, &resp)
+				req.PlanValue = resp.PlanValue
+			}
+			require.False(t, resp.Diagnostics.HasError())
+			require.Equal(t, tc.org.IsUnknown(), resp.PlanValue.IsUnknown())
+			require.False(t, req.Plan.Set(ctx, folderOwnerModel{OrgID: resp.PlanValue}).HasError())
+			var change resource.ModifyPlanResponse
+			r.ModifyPlan(ctx, resource.ModifyPlanRequest{State: state, Plan: req.Plan}, &change)
+			require.Equal(t, tc.denied, change.Diagnostics.HasError())
+			require.Equal(t, tc.replace, len(change.RequiresReplace) != 0)
 		})
 	}
 }
@@ -163,29 +211,32 @@ func TestUnitFolderOwnerOrgScope(t *testing.T) {
 			defer srv.Close()
 			u, err := url.Parse(srv.URL)
 			require.NoError(t, err)
-			c := &common.Client{GrafanaAPIURLParsed: u, GrafanaHTTPClient: srv.Client(), GrafanaOrgID: 2, CanOverrideOrg: tc.basicAuth}
+			c := &common.Client{GrafanaAPIURLParsed: u, GrafanaHTTPClient: srv.Client(), CanOverrideOrg: tc.basicAuth} // exercise provider org 0 as well as a non-default provider org
 			c.GrafanaAppPlatformAPI = appclient.New(rest.Config{Host: srv.URL, APIPath: "/apis"}, c)
 			config := &goapi.TransportConfig{APIKey: "token"}
 			if tc.basicAuth {
 				config.APIKey, config.OrgID = "", 1
-			} else {
-				c.GrafanaOrgID = 1 // provider default, not the token's organization
+			}
+			if tc.org.IsUnknown() {
+				c.GrafanaOrgID = 2
 			}
 			r := folderOwnerResource{basePluginFrameworkResource{commonClient: c, config: config, client: testGrafanaClient(t, srv.URL)}}
 			data := folderOwnerModel{FolderUID: types.StringValue("f"), OrgID: tc.org}
 			var diags diag.Diagnostics
-			_, id := r.folderClient(t.Context(), &data, &diags)
+			_, target := r.folderClient(t.Context(), data, &diags)
 			if tc.wantID == "" {
 				require.True(t, diags.HasError())
 				return
 			}
 			require.False(t, diags.HasError(), "%v", diags)
-			require.Equal(t, tc.wantNamespace, id.Namespace)
+			require.Equal(t, tc.wantNamespace, target.Namespace)
+			require.True(t, data.ID.IsNull(), "resolving a client must not change state")
+			target.recordIn(&data)
 			require.Equal(t, tc.wantID, data.ID.ValueString())
-			require.Equal(t, id.Namespace, data.Namespace.ValueString())
+			require.Equal(t, target.Namespace, data.Namespace.ValueString())
 			// Simulate credentials that resolve to a different namespace on the next run.
 			data.Namespace = types.StringValue("stacks-99")
-			cli, _ := r.folderClient(t.Context(), &data, &diags)
+			cli, _ := r.folderClient(t.Context(), data, &diags)
 			require.Nil(t, cli, "do not hand Read/Update/Delete a client for the wrong folder")
 			require.Equal(t, "Folder owner namespace changed", diags.Errors()[0].Summary())
 		})

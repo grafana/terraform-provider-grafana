@@ -5,7 +5,7 @@ subcategory: "Grafana OSS"
 description: |-
   Manages the owning team of an existing Grafana folder, not its permissions or team membership. Requires the folder.grafana.app/v1beta1 API and folder storage that persists owner references (legacy storage does not).
   The folder and team must belong to the same organization or Cloud stack. On self-hosted Grafana, service accounts use their own organization. With basic auth, set org_id to the folder's org_id when managing a non-default organization.
-  Configure only one owner resource per folder. Import existing attachments. If a create fails, check whether Grafana attached the expected team before importing. A Team reference from another API group must be resolved first because Grafana's folder header does not distinguish API groups. Reassign the team in place; do not use create_before_destroy to replace an attachment on the same folder. Destroying this resource detaches the team; it does not delete the folder or team.
+  Configure only one owner resource per folder. Import existing attachments. If a create fails, check whether Grafana attached the expected team before importing. A Team reference from another API group must be resolved first because Grafana's folder header does not distinguish API groups. Reassign the team in place; do not use create_before_destroy to replace an attachment on the same folder. Destroying this resource detaches the team last applied or imported, but leaves a team assigned outside Terraform in place. It does not delete the folder or team.
 ---
 
 # grafana_folder_owner (Resource)
@@ -14,7 +14,7 @@ Manages the owning team of an existing Grafana folder, not its permissions or te
 
 The folder and team must belong to the same organization or Cloud stack. On self-hosted Grafana, service accounts use their own organization. With basic auth, set `org_id` to the folder's `org_id` when managing a non-default organization.
 
-Configure only one owner resource per folder. Import existing attachments. If a create fails, check whether Grafana attached the expected team before importing. A `Team` reference from another API group must be resolved first because Grafana's folder header does not distinguish API groups. Reassign the team in place; do not use `create_before_destroy` to replace an attachment on the same folder. Destroying this resource detaches the team; it does not delete the folder or team.
+Configure only one owner resource per folder. Import existing attachments. If a create fails, check whether Grafana attached the expected team before importing. A `Team` reference from another API group must be resolved first because Grafana's folder header does not distinguish API groups. Reassign the team in place; do not use `create_before_destroy` to replace an attachment on the same folder. Destroying this resource detaches the team last applied or imported, but leaves a team assigned outside Terraform in place. It does not delete the folder or team.
 
 ## Example Usage
 

@@ -68,7 +68,7 @@ resource "grafana_folder_owner" "security" {
 		}
 		return nil
 	}
-	var checkedUID string
+	var checkedUID, redUID string
 	checkOwner := func(team string) resource.TestCheckFunc {
 		return func(s *terraform.State) error {
 			checkedUID = ""
@@ -94,6 +94,7 @@ resource "grafana_folder_owner" "security" {
 		Steps: []resource.TestStep{
 			{Config: config("blue"), Check: checkOwner("blue")},
 			{ResourceName: owner, ImportState: true, ImportStateVerify: true},
+			{Config: strings.Replace(config("blue"), "  folder_uid", "  org_id = \"typo\"\n  folder_uid", 1), PlanOnly: true, ExpectError: regexp.MustCompile("Invalid organization ID")},
 			{
 				Config:      strings.Replace(config("blue"), "grafana_team.blue.team_uid", fmt.Sprintf("%q", uid+"-missing"), 1),
 				ExpectError: regexp.MustCompile("no visible team with UID"),
@@ -116,6 +117,16 @@ resource "grafana_folder_owner" "security" {
 				Taint:  []string{owner}, ExpectError: regexp.MustCompile("already has a team owner"),
 			},
 			{Config: base, PreConfig: func() { require.NoError(t, checkStoredOwner(checkedUID)) }, Check: checkOwner("")},
+			// Change the owner outside Terraform just before it refreshes and destroys the attachment.
+			{Config: config("blue"), Check: func(s *terraform.State) error {
+				redUID = s.RootModule().Resources["grafana_team.red"].Primary.Attributes["team_uid"]
+				return checkOwner("blue")(s)
+			}},
+			{Config: base, PreConfig: func() {
+				patchFolder(fmt.Sprintf(`[{"op":"replace","path":"/metadata/ownerReferences/0/name","value":%q},{"op":"replace","path":"/metadata/ownerReferences/0/uid","value":%q}]`, redUID, redUID))()
+			}, Check: checkOwner("red")},
+			// Release the external owner's reference before the fixture team is deleted.
+			{Config: base, PlanOnly: true, PreConfig: patchFolder(`[{"op":"remove","path":"/metadata/ownerReferences/0"}]`)},
 		},
 	})
 }
@@ -132,37 +143,45 @@ resource "grafana_folder" "other" {
 }
 resource "grafana_team" "other" { name = %[1]q }
 resource "grafana_folder_owner" "other" {
-  lifecycle { create_before_destroy = true }
   org_id = grafana_folder.other.org_id
   folder_uid = grafana_folder.other.uid
   team_uid = grafana_team.other.team_uid
 }`, name)
+	withOrg := func(id int64) string {
+		return strings.Replace(config, "= grafana_folder.other.org_id", fmt.Sprintf(`= "%d"`, id), 1)
+	}
+	var teamUID, version string
+	checkOwner := func() {
+		p := fmt.Sprintf("/apis/folder.grafana.app/v1beta1/namespaces/%s/folders/%s", claims.OrgNamespaceFormatter(org), name)
+		body, err := testutils.Provider.Meta().(*common.Client).GrafanaGet(t.Context(), p)
+		require.NoError(t, err)
+		var folder struct {
+			Metadata metav1.ObjectMeta `json:"metadata"`
+		}
+		require.NoError(t, json.Unmarshal(body, &folder))
+		require.Len(t, folder.Metadata.OwnerReferences, 1)
+		require.Equal(t, teamUID, string(folder.Metadata.OwnerReferences[0].UID))
+		require.NotEmpty(t, folder.Metadata.ResourceVersion)
+		if version == "" {
+			version = folder.Metadata.ResourceVersion
+		}
+		require.Equal(t, version, folder.Metadata.ResourceVersion, "changing org aliases must not rewrite the folder")
+	}
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			{Config: config, Check: func(s *terraform.State) error {
-				attrs := s.RootModule().Resources["grafana_folder_owner.other"].Primary.Attributes
-				p := fmt.Sprintf("/apis/folder.grafana.app/v1beta1/namespaces/%s/folders/%s", claims.OrgNamespaceFormatter(org), attrs["folder_uid"])
-				body, err := testutils.Provider.Meta().(*common.Client).GrafanaGet(t.Context(), p)
-				if err != nil {
-					return err
-				}
-				var folder struct {
-					Metadata metav1.ObjectMeta `json:"metadata"`
-				}
-				if err := json.Unmarshal(body, &folder); err != nil {
-					return err
-				}
-				if refs := folder.Metadata.OwnerReferences; len(refs) != 1 || string(refs[0].UID) != attrs["team_uid"] {
-					return fmt.Errorf("unexpected owners in org %d: %+v", org, refs)
-				}
+				teamUID = s.RootModule().Resources["grafana_team.other"].Primary.Attributes["team_uid"]
+				checkOwner()
 				return nil
 			}},
 			{ResourceName: "grafana_folder_owner.other", ImportState: true, ImportStateId: fmt.Sprintf("%d:%s", org, name), ImportStateVerify: true},
-			{Config: config, PlanOnly: true},
+			{Config: config, PlanOnly: true, PreConfig: func() { t.Setenv("GRAFANA_ORG_ID", "0") }},
 			// Changing between the token's actual org and its zero alias must not replace the attachment.
-			{Config: strings.Replace(config, "= grafana_folder.other.org_id", fmt.Sprintf(`= "%d"`, org), 1)},
-			{Config: config},
+			{Config: withOrg(org)},
+			{Config: withOrg(org + 1), PlanOnly: true, ExpectError: regexp.MustCompile("Cannot override organization")},
+			{Config: config, PreConfig: checkOwner},
+			{Config: config, PlanOnly: true, PreConfig: checkOwner},
 		},
 	})
 }
