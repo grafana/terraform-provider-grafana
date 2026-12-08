@@ -1632,7 +1632,7 @@ func makeCheckSettings(settings map[string]any) (sm.CheckSettings, error) {
 			FailIfBodyMatchesRegexp:    common.SetToStringSlice(h["fail_if_body_matches_regexp"].(*schema.Set)),
 			FailIfBodyNotMatchesRegexp: common.SetToStringSlice(h["fail_if_body_not_matches_regexp"].(*schema.Set)),
 			CacheBustingQueryParamName: h["cache_busting_query_param_name"].(string),
-			SecretManagerEnabled:       h["secret_manager_enabled"].(bool),
+			SecretManagerEnabled:       h["secret_manager_enabled"].(bool), //nolint:staticcheck // Keep sending the legacy field until the Terraform attribute is removed.
 		}
 		compression, ok := h["compression"].(string)
 		if ok {
