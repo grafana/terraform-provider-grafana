@@ -28,6 +28,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	ktypes "k8s.io/apimachinery/pkg/types"
+	"k8s.io/client-go/rest"
 )
 
 const folderOwnerName = "grafana_folder_owner"
@@ -299,7 +300,8 @@ func (r *folderOwnerResource) targetForOrg(ns string, data folderOwnerModel, dia
 // credential's default org. New configuration still goes through targetForOrg.
 func (r *folderOwnerResource) resolveStoredOrgAlias(data *folderOwnerModel) {
 	ns := data.Namespace.ValueString()
-	if data.OrgID.ValueString() != "0" || !r.canSelectOrg(ns) {
+	id, err := strconv.ParseInt(data.OrgID.ValueString(), 10, 64)
+	if err != nil || id != 0 || !r.canSelectOrg(ns) {
 		return
 	}
 	if info, err := claims.ParseNamespace(ns); err == nil && info.OrgID > 0 && claims.OrgNamespaceFormatter(info.OrgID) == ns {
@@ -440,23 +442,33 @@ func (r *folderOwnerResource) reconcile(ctx context.Context, cli sdk.Client, tar
 func patchFolderOwnership(ctx context.Context, cli sdk.Client, id sdk.Identifier, folder metav1.Object, patch sdk.PatchRequest, op folderOwnerOperation) (sdk.Object, error) {
 	annotations := folder.GetAnnotations()
 	path := "/metadata/annotations/" + strings.ReplaceAll(ownerOperationAnnotation, "/", "~1")
-	var receipt string
-	switch op {
-	case ownerUpdate:
-		receipt = uuid.NewString()
-		change := sdk.PatchOperation{Operation: sdk.PatchOpAdd, Path: path, Value: receipt}
-		if len(annotations) == 0 {
-			change.Path = "/metadata/annotations"
-			change.Value = map[string]string{ownerOperationAnnotation: receipt}
-		}
-		patch.Operations = append(patch.Operations, change)
-	case ownerDelete:
-		if _, ok := annotations[ownerOperationAnnotation]; ok {
+	if op != ownerUpdate {
+		if _, ok := annotations[ownerOperationAnnotation]; op == ownerDelete && ok {
 			patch.Operations = append(patch.Operations, sdk.PatchOperation{Operation: sdk.PatchOpRemove, Path: path})
 		}
+		return cli.Patch(ctx, id, patch, sdk.PatchOptions{})
 	}
-	updated, err := cli.Patch(ctx, id, patch, sdk.PatchOptions{})
-	if err == nil || receipt == "" || ctx.Err() != nil {
+
+	receipt := uuid.NewString()
+	change := sdk.PatchOperation{Operation: sdk.PatchOpAdd, Path: path, Value: receipt}
+	if len(annotations) == 0 {
+		change.Path = "/metadata/annotations"
+		change.Value = map[string]string{ownerOperationAnnotation: receipt}
+	}
+	body, err := json.Marshal(append(patch.Operations, change))
+	if err != nil {
+		return nil, err
+	}
+	// SDK PatchOptions cannot disable client-go's Retry-After replay. Use the
+	// same authenticated REST client, but set the retry limit on this request.
+	client, ok := cli.(interface{ RESTClient() rest.Interface })
+	if !ok {
+		return nil, fmt.Errorf("folder client does not expose a Kubernetes REST client")
+	}
+	updated := folderOwnerKind.ZeroValue()
+	err = client.RESTClient().Patch(ktypes.JSONPatchType).Namespace(id.Namespace).
+		Resource(folderOwnerKind.Resource()).Name(id.Name).Body(body).MaxRetries(0).Do(ctx).Into(updated)
+	if err == nil || ctx.Err() != nil {
 		return updated, err
 	}
 	var status apierrors.APIStatus

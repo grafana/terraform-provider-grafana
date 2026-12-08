@@ -312,6 +312,7 @@ type ownerLifecycle struct {
 	// Fault hook for one PATCH, after the JSON patch and preconditions have been checked.
 	fault        func(before, after metav1.PartialObjectMetadata) metav1.PartialObjectMetadata
 	patches      int
+	retryAfter   bool
 	failNextRead bool
 }
 
@@ -381,6 +382,7 @@ func (f *ownerLifecycle) serveFolder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.Method == http.MethodPatch {
+		f.patches++ // Count requests even if a replay fails its precondition.
 		raw, err := io.ReadAll(r.Body)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
@@ -402,11 +404,15 @@ func (f *ownerLifecycle) serveFolder(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
-		f.patches++
 		if f.fault != nil {
 			f.folder = f.fault(f.folder, next)
 			f.fault = nil
 			f.advanceVersion()
+			if f.retryAfter {
+				w.Header().Set("Retry-After", "0")
+				http.Error(w, "temporarily unavailable", http.StatusServiceUnavailable)
+				return
+			}
 			// Close the connection without an HTTP response.
 			panic(http.ErrAbortHandler)
 		}
@@ -447,12 +453,13 @@ func (f *ownerLifecycle) checkOwner(t *testing.T, want string) {
 func TestUnitFolderOwnerUpdateLifecycle(t *testing.T) {
 	type meta = metav1.PartialObjectMetadata
 	for _, tc := range []struct {
-		name                             string
-		fault                            func(before, after meta) meta
-		noAnnotations, failRead, wantErr bool
-		refreshed, afterDestroy          string
+		name                                         string
+		fault                                        func(before, after meta) meta
+		noAnnotations, failRead, retryAfter, wantErr bool
+		refreshed, afterDestroy                      string
 	}{
 		{name: "acknowledged", refreshed: "B"},
+		{name: "committed with Retry-After", fault: func(_, after meta) meta { return after }, retryAfter: true, refreshed: "B"},
 		{name: "committed but response lost", fault: func(_, after meta) meta { return after }, refreshed: "B"},
 		{name: "no existing annotations", fault: func(_, after meta) meta { return after }, noAnnotations: true, refreshed: "B"},
 		{name: "read-back unavailable", fault: func(_, after meta) meta { return after }, failRead: true, wantErr: true, refreshed: "B", afterDestroy: "B"},
@@ -477,20 +484,21 @@ func TestUnitFolderOwnerUpdateLifecycle(t *testing.T) {
 				f.folder.Annotations[ownerOperationAnnotation] = "older-operation"
 			}
 			if tc.fault != nil {
+				f.retryAfter = tc.retryAfter
 				f.fault = func(before, after meta) meta { f.failNextRead = tc.failRead; return tc.fault(before, after) }
 			}
 			f.mu.Unlock()
 			resp := resource.UpdateResponse{State: f.state.State, Private: f.state.Private}
 			f.r.Update(t.Context(), resource.UpdateRequest{State: f.state.State, Private: f.state.Private, Plan: plan}, &resp)
+			f.mu.Lock()
+			patches := f.patches
+			f.mu.Unlock()
+			require.Equal(t, 1, patches, "never replay an ambiguous write: %v", resp.Diagnostics)
 			require.Equal(t, tc.wantErr, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 			if !tc.wantErr {
 				f.state.State, f.state.Private = resp.State, resp.Private
 			}
 			require.Equal(t, tc.refreshed, f.refresh(t).TeamUID.ValueString())
-			f.mu.Lock()
-			patches := f.patches
-			f.mu.Unlock()
-			require.Equal(t, 1, patches, "never replay an ambiguous write")
 			f.destroy(t)
 			f.checkOwner(t, tc.afterDestroy)
 			f.mu.Lock()
@@ -506,12 +514,18 @@ func TestUnitFolderOwnerUpdateLifecycle(t *testing.T) {
 }
 
 func TestUnitFolderOwnerSwitchToBasicAuth(t *testing.T) {
-	for _, refresh := range []bool{false, true} {
-		t.Run(fmt.Sprintf("refresh=%t", refresh), func(t *testing.T) {
+	for _, tc := range []struct {
+		alias   string
+		refresh bool
+	}{{"0", false}, {"0", true}, {"00", false}, {"00", true}} {
+		t.Run(fmt.Sprintf("alias=%s/refresh=%t", tc.alias, tc.refresh), func(t *testing.T) {
 			f := newOwnerLifecycle(t)
-			require.Equal(t, "0", f.refresh(t).OrgID.ValueString())
+			m := f.refresh(t)
+			m.OrgID = types.StringValue(tc.alias)
+			require.False(t, f.state.State.Set(t.Context(), m).HasError())
+			require.Equal(t, tc.alias, f.refresh(t).OrgID.ValueString())
 			f.r = f.provider(t, true)
-			if refresh {
+			if tc.refresh {
 				m := f.refresh(t)
 				require.Equal(t, "org-2", m.Namespace.ValueString())
 				require.Equal(t, "2", m.OrgID.ValueString())
@@ -522,7 +536,7 @@ func TestUnitFolderOwnerSwitchToBasicAuth(t *testing.T) {
 				f.r.ModifyPlan(t.Context(), resource.ModifyPlanRequest{Plan: plan, State: f.state.State}, &change)
 				require.False(t, change.Diagnostics.HasError())
 				require.Empty(t, change.RequiresReplace)
-				m.OrgID = types.StringValue("0")
+				m.OrgID = types.StringValue(tc.alias)
 				require.False(t, plan.Set(t.Context(), m).HasError())
 				f.r.ModifyPlan(t.Context(), resource.ModifyPlanRequest{Plan: plan, State: f.state.State}, &change)
 				require.True(t, change.Diagnostics.HasError(), "newly configured zero is not a basic auth org")
