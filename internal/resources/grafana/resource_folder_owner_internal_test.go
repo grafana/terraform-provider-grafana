@@ -1,0 +1,103 @@
+package grafana
+
+import (
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"testing"
+
+	sdk "github.com/grafana/grafana-app-sdk/resource"
+	"github.com/grafana/terraform-provider-grafana/v4/internal/common"
+	appclient "github.com/grafana/terraform-provider-grafana/v4/internal/resources/appplatform/client"
+	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
+	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/stretchr/testify/require"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/client-go/rest"
+)
+
+func TestUnitFolderOwnerPatch(t *testing.T) {
+	team := metav1.OwnerReference{Kind: "Team", APIVersion: teamOwnerAPIVersion, Name: "blue", UID: "blue"}
+	controller := true
+	old := team
+	old.Name, old.UID, old.Controller = "red", "red", &controller
+	replacement := team
+	replacement.Controller = &controller
+	other := metav1.OwnerReference{Kind: "Team", APIVersion: "other.example/v1", Name: "external"}
+	const path = "/metadata/ownerReferences"
+	for _, tc := range []struct {
+		name   string
+		refs   []metav1.OwnerReference
+		detach bool
+		want   *sdk.PatchOperation
+	}{
+		{"first reference", nil, false, &sdk.PatchOperation{Operation: sdk.PatchOpAdd, Path: path, Value: []metav1.OwnerReference{team}}},
+		{"append alongside other group", []metav1.OwnerReference{other}, false, &sdk.PatchOperation{Operation: sdk.PatchOpAdd, Path: path + "/-", Value: team}},
+		{"reassign in place", []metav1.OwnerReference{other, old}, false, &sdk.PatchOperation{Operation: sdk.PatchOpReplace, Path: path + "/1", Value: replacement}},
+		{"detach only managed ref", []metav1.OwnerReference{team, other}, true, &sdk.PatchOperation{Operation: sdk.PatchOpRemove, Path: path + "/0"}},
+		{"already attached", []metav1.OwnerReference{team}, false, nil},
+		{"already detached", []metav1.OwnerReference{other}, true, nil},
+		{"owner changed since refresh", []metav1.OwnerReference{old}, true, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			patch, err := folderOwnerPatch(&metav1.ObjectMeta{ResourceVersion: "42", OwnerReferences: tc.refs}, "blue", tc.detach)
+			require.NoError(t, err)
+			if tc.want == nil {
+				require.Empty(t, patch.Operations)
+				return
+			}
+			require.Equal(t, []sdk.PatchOperation{{Operation: sdk.PatchOpTest, Path: "/metadata/resourceVersion", Value: "42"}, *tc.want}, patch.Operations)
+		})
+	}
+	_, err := folderOwnerPatch(&metav1.ObjectMeta{OwnerReferences: []metav1.OwnerReference{team, other, old}}, "blue", false)
+	require.ErrorContains(t, err, "multiple IAM Team")
+}
+
+func TestUnitFolderOwnerRead(t *testing.T) {
+	for _, tc := range []struct {
+		name               string
+		status             int
+		body               string
+		removed, wantError bool
+	}{
+		{"reassigned", 200, `{"apiVersion":"folder.grafana.app/v1beta1","kind":"Folder","metadata":{"ownerReferences":[{"apiVersion":"iam.grafana.app/v0alpha1","kind":"Team","name":"new","uid":"new"}]}}`, false, false},
+		{"detached", 200, `{"apiVersion":"folder.grafana.app/v1beta1","kind":"Folder","metadata":{}}`, true, false},
+		{"missing folder", 404, `{"apiVersion":"v1","kind":"Status","reason":"NotFound","code":404}`, true, false},
+		{"forbidden", 403, `{"apiVersion":"v1","kind":"Status","reason":"Forbidden","code":403}`, false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			mux := http.NewServeMux()
+			mux.HandleFunc("GET /bootdata", func(w http.ResponseWriter, _ *http.Request) {
+				fmt.Fprint(w, `{"settings":{"namespace":"stacks-42"}}`)
+			})
+			mux.HandleFunc("GET /apis/folder.grafana.app/v1beta1/namespaces/stacks-42/folders/f", func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(tc.status)
+				fmt.Fprint(w, tc.body)
+			})
+			srv := httptest.NewServer(mux)
+			defer srv.Close()
+			u, err := url.Parse(srv.URL)
+			require.NoError(t, err)
+			c := &common.Client{GrafanaAPIURLParsed: u, GrafanaHTTPClient: srv.Client(), GrafanaOrgID: 1}
+			c.GrafanaAppPlatformAPI = appclient.New(rest.Config{Host: srv.URL, APIPath: "/apis"}, c)
+			r := folderOwnerResource{basePluginFrameworkResource{commonClient: c}}
+			ctx := t.Context()
+			var schema resource.SchemaResponse
+			r.Schema(ctx, resource.SchemaRequest{}, &schema)
+			state := tfsdk.State{Schema: schema.Schema}
+			data := folderOwnerModel{ID: types.StringValue("f"), FolderUID: types.StringValue("f"), TeamUID: types.StringValue("old")}
+			require.False(t, state.Set(ctx, data).HasError())
+			resp := resource.ReadResponse{State: state}
+			r.Read(ctx, resource.ReadRequest{State: state}, &resp)
+			require.Equal(t, tc.wantError, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+			require.Equal(t, tc.removed, resp.State.Raw.IsNull())
+			if !tc.removed && !tc.wantError {
+				require.False(t, resp.State.Get(ctx, &data).HasError())
+				require.Equal(t, "new", data.TeamUID.ValueString())
+			}
+		})
+	}
+}

@@ -26,6 +26,8 @@ func resourceFolder() *common.Resource {
 	schema := &schema.Resource{
 
 		Description: `
+To set the owning team without changing folder permissions, use the [grafana_folder_owner resource](https://registry.terraform.io/providers/grafana/grafana/latest/docs/resources/folder_owner).
+
 * [Official documentation](https://grafana.com/docs/grafana/latest/dashboards/manage-dashboards/)
 * [HTTP API](https://grafana.com/docs/grafana/latest/developer-resources/api-reference/http-api/folder/)
 `,

@@ -121,6 +121,7 @@ var Resources = addValidationToResources(
 	resourceDataSourceCacheConfig(),
 	resourceDatasourcePermission(),
 	resourceFolder(),
+	makeResourceFolderOwner(),
 	makeResourceFolderPermission(),
 	resourceLibraryPanel(),
 	resourceMessageTemplate(),

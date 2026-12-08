@@ -162,6 +162,7 @@
 /internal/resources/grafana/resource_data_source_permission*                     @grafana/access-squad
 /internal/resources/grafana/resource_data_source_permission_item*                @grafana/access-squad
 /internal/resources/grafana/resource_folder*                                     @grafana/grafana-search-and-storage
+/internal/resources/grafana/resource_folder_owner*                               @grafana/grafana-search-and-storage
 /internal/resources/grafana/resource_folder_permission*                          @grafana/access-squad
 /internal/resources/grafana/resource_folder_permission_item*                     @grafana/access-squad
 /internal/resources/grafana/resource_library_panel*                              @grafana/dataviz-squad
@@ -330,6 +331,7 @@
 /examples/resources/grafana_fleet_management_collector/*                         @grafana/fleet-management-backend
 /examples/resources/grafana_fleet_management_pipeline/*                          @grafana/fleet-management-backend
 /examples/resources/grafana_folder/*                                             @grafana/grafana-search-and-storage
+/examples/resources/grafana_folder_owner/*                                       @grafana/grafana-search-and-storage
 /examples/resources/grafana_folder_permission/*                                  @grafana/access-squad
 /examples/resources/grafana_folder_permission_item/*                             @grafana/access-squad
 /examples/resources/grafana_frontend_o11y_app/*                                  @grafana/frontend-o11y
@@ -519,6 +521,7 @@
 /docs/resources/fleet_management_collector.md                                    @grafana/fleet-management-backend
 /docs/resources/fleet_management_pipeline.md                                     @grafana/fleet-management-backend
 /docs/resources/folder.md                                                        @grafana/grafana-search-and-storage
+/docs/resources/folder_owner.md                                                  @grafana/grafana-search-and-storage
 /docs/resources/folder_permission.md                                             @grafana/access-squad
 /docs/resources/folder_permission_item.md                                        @grafana/access-squad
 /docs/resources/frontend_o11y_app.md                                             @grafana/frontend-o11y
