@@ -40,11 +40,10 @@ func makeResourceFolderOwner() *common.Resource {
 type folderOwnerResource struct{ basePluginFrameworkResource }
 
 type folderOwnerModel struct {
-	ID                 types.String `tfsdk:"id"`
-	FolderUID          types.String `tfsdk:"folder_uid"`
-	OrgID              types.String `tfsdk:"org_id"`
-	TeamUID            types.String `tfsdk:"team_uid"`
-	SkipTeamValidation types.Bool   `tfsdk:"skip_team_validation"`
+	ID        types.String `tfsdk:"id"`
+	FolderUID types.String `tfsdk:"folder_uid"`
+	OrgID     types.String `tfsdk:"org_id"`
+	TeamUID   types.String `tfsdk:"team_uid"`
 }
 
 func (*folderOwnerResource) Metadata(_ context.Context, _ resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -62,10 +61,6 @@ func (*folderOwnerResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 				Description:   "UID of the folder to manage.",
 				Validators:    []validator.String{stringvalidator.RegexMatches(common.UIDRegexp, "must be a folder UID")},
 				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
-			},
-			"skip_team_validation": schema.BoolAttribute{
-				Optional:            true,
-				MarkdownDescription: "Skip the team existence check before writing ownership. Defaults to `false`. Use only when the credential cannot read teams and you have independently verified the UID; Grafana can store an owner reference to a nonexistent team.",
 			},
 			"team_uid": schema.StringAttribute{
 				Required:            true,
@@ -217,7 +212,7 @@ func (r *folderOwnerResource) reconcile(ctx context.Context, data *folderOwnerMo
 	if len(patch.Operations) == 0 {
 		return
 	}
-	if !detach && !data.SkipTeamValidation.ValueBool() {
+	if !detach {
 		if err := r.verifyOwnerTeam(ctx, data, id.Namespace); err != nil {
 			diags.AddAttributeError(path.Root("team_uid"), "Cannot verify folder owner team", err.Error())
 			return
