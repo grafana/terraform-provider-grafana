@@ -34,11 +34,12 @@ func (c *Client) AppPlatformNamespaceWithOrg(ctx context.Context, selfHostedOrg 
 		return claims.CloudNamespaceFormatter(c.GrafanaStackID), diags
 	}
 	org, err := selfHostedOrg(ctx)
-	if err != nil {
+	switch {
+	case err != nil:
 		diags.AddError("Failed to resolve namespace", err.Error())
-	} else if org > 0 {
+	case org > 0:
 		return claims.OrgNamespaceFormatter(org), diags
-	} else {
+	default:
 		diags.AddError("Failed to resolve namespace", fmt.Sprintf("Failed to autodiscover the Grafana Cloud stack namespace from `/bootdata`: %v. Set either provider-level `org_id` or `stack_id` explicitly.", discoveryErr))
 	}
 	return "", diags
