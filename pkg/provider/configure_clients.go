@@ -26,7 +26,7 @@ import (
 	"github.com/grafana/machine-learning-go-client/mlapi"
 	"github.com/grafana/slo-openapi-client/go/slo"
 	SMAPI "github.com/grafana/synthetic-monitoring-api-go-client"
-	appplatformclient "github.com/grafana/terraform-provider-grafana/v4/internal/resources/appplatform/client"
+	appplatformclient "github.com/grafana/terraform-provider-grafana/v5/internal/resources/appplatform/client"
 	"github.com/hashicorp/go-cleanhttp"
 
 	"k8s.io/client-go/rest"
@@ -36,18 +36,18 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
-	"github.com/grafana/terraform-provider-grafana/v4/internal/common"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/common"
 
-	"github.com/grafana/terraform-provider-grafana/v4/internal/common/agento11yapi"
-	"github.com/grafana/terraform-provider-grafana/v4/internal/common/assistantapi"
-	"github.com/grafana/terraform-provider-grafana/v4/internal/common/cloudintegrationsapi"
-	"github.com/grafana/terraform-provider-grafana/v4/internal/common/cloudproviderapi"
-	"github.com/grafana/terraform-provider-grafana/v4/internal/common/connectionsapi"
-	"github.com/grafana/terraform-provider-grafana/v4/internal/common/fleetmanagementapi"
-	"github.com/grafana/terraform-provider-grafana/v4/internal/common/frontendo11yapi"
-	"github.com/grafana/terraform-provider-grafana/v4/internal/common/k6providerapi"
-	"github.com/grafana/terraform-provider-grafana/v4/internal/resources/appplatform"
-	"github.com/grafana/terraform-provider-grafana/v4/internal/resources/grafana"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/common/agento11yapi"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/common/assistantapi"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/common/cloudintegrationsapi"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/common/cloudproviderapi"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/common/connectionsapi"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/common/fleetmanagementapi"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/common/frontendo11yapi"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/common/k6providerapi"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/resources/appplatform"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/resources/grafana"
 )
 
 func CreateClients(providerConfig ProviderConfig) (*common.Client, error) {

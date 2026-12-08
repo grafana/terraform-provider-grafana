@@ -8,8 +8,8 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
-	"github.com/grafana/terraform-provider-grafana/v4/internal/common/assistantapi"
-	"github.com/grafana/terraform-provider-grafana/v4/internal/util"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/common/assistantapi"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/util"
 )
 
 func testGitHubApp(appID, installationID int64, privateKey string) *mcpGitHubAppModel {

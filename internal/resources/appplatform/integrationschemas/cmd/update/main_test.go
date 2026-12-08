@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/grafana/terraform-provider-grafana/v4/internal/resources/appplatform/integrationschemas"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/resources/appplatform/integrationschemas"
 	"github.com/stretchr/testify/require"
 )
 

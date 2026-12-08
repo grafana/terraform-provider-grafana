@@ -1,4 +1,4 @@
-module github.com/grafana/terraform-provider-grafana/v4
+module github.com/grafana/terraform-provider-grafana/v5
 
 go 1.27.3
 

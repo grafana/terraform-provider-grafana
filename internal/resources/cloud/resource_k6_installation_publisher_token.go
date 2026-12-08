@@ -16,7 +16,7 @@ import (
 
 	"github.com/grafana/grafana-com-public-clients/go/gcom"
 
-	"github.com/grafana/terraform-provider-grafana/v4/internal/common"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/common"
 )
 
 // This module calls plugin's /initialized endpoint to ensure the publisher token is propagated on creation.

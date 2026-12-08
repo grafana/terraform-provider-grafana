@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/grafana/terraform-provider-grafana/v4/internal/common/connectionsapi"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/common/connectionsapi"
 )
 
 func Test_NewClient(t *testing.T) {
