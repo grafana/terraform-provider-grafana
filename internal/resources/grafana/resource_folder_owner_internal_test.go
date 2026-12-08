@@ -8,8 +8,10 @@ import (
 	"testing"
 
 	sdk "github.com/grafana/grafana-app-sdk/resource"
+	goapi "github.com/grafana/grafana-openapi-client-go/client"
 	"github.com/grafana/terraform-provider-grafana/v4/internal/common"
 	appclient "github.com/grafana/terraform-provider-grafana/v4/internal/resources/appplatform/client"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -21,6 +23,8 @@ import (
 func TestUnitFolderOwnerPatch(t *testing.T) {
 	team := metav1.OwnerReference{Kind: "Team", APIVersion: teamOwnerAPIVersion, Name: "blue", UID: "blue"}
 	controller := true
+	malformed := team
+	malformed.UID = "wrong"
 	old := team
 	old.Name, old.UID, old.Controller = "red", "red", &controller
 	replacement := team
@@ -37,6 +41,7 @@ func TestUnitFolderOwnerPatch(t *testing.T) {
 		{"append alongside other group", []metav1.OwnerReference{other}, false, &sdk.PatchOperation{Operation: sdk.PatchOpAdd, Path: path + "/-", Value: team}},
 		{"reassign in place", []metav1.OwnerReference{other, old}, false, &sdk.PatchOperation{Operation: sdk.PatchOpReplace, Path: path + "/1", Value: replacement}},
 		{"detach only managed ref", []metav1.OwnerReference{team, other}, true, &sdk.PatchOperation{Operation: sdk.PatchOpRemove, Path: path + "/0"}},
+		{"repair UID with unchanged name", []metav1.OwnerReference{malformed}, false, &sdk.PatchOperation{Operation: sdk.PatchOpReplace, Path: path + "/0", Value: team}},
 		{"already attached", []metav1.OwnerReference{team}, false, nil},
 		{"already detached", []metav1.OwnerReference{other}, true, nil},
 		{"owner changed since refresh", []metav1.OwnerReference{old}, true, nil},
@@ -55,6 +60,47 @@ func TestUnitFolderOwnerPatch(t *testing.T) {
 	require.ErrorContains(t, err, "multiple IAM Team")
 }
 
+func TestUnitFolderOwnerOrgScope(t *testing.T) {
+	for _, tc := range []struct {
+		name, bootNamespace   string
+		basicAuth             bool
+		org                   types.String
+		wantNamespace, wantID string
+	}{
+		{"basic auth defaults to legacy org, not provider org 2", "org-2", true, types.StringUnknown(), "default", "1:f"},
+		{"org from resource or import", "org-2", true, types.StringValue("2"), "org-2", "2:f"},
+		{"org-scoped token", "org-2", false, types.StringNull(), "org-2", "0:f"},
+		{"stack-scoped token", "stacks-42", false, types.StringNull(), "stacks-42", "0:f"},
+		{"cannot override stack namespace", "stacks-42", false, types.StringValue("2"), "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				fmt.Fprintf(w, `{"settings":{"namespace":%q}}`, tc.bootNamespace)
+			}))
+			defer srv.Close()
+			u, err := url.Parse(srv.URL)
+			require.NoError(t, err)
+			c := &common.Client{GrafanaAPIURLParsed: u, GrafanaHTTPClient: srv.Client(), GrafanaOrgID: 2, CanOverrideOrg: tc.basicAuth}
+			c.GrafanaAppPlatformAPI = appclient.New(rest.Config{Host: srv.URL, APIPath: "/apis"}, c)
+			config := &goapi.TransportConfig{}
+			if tc.basicAuth {
+				config.OrgID = 1
+			}
+			r := folderOwnerResource{basePluginFrameworkResource{commonClient: c, config: config}}
+			data := folderOwnerModel{FolderUID: types.StringValue("f"), OrgID: tc.org}
+			var diags diag.Diagnostics
+			_, id := r.folderClient(t.Context(), &data, &diags)
+			if tc.wantID == "" {
+				require.True(t, diags.HasError())
+				return
+			}
+			require.False(t, diags.HasError(), "%v", diags)
+			require.Equal(t, tc.wantNamespace, id.Namespace)
+			require.Equal(t, tc.wantID, data.ID.ValueString())
+		})
+	}
+}
+
 func TestUnitFolderOwnerRead(t *testing.T) {
 	for _, tc := range []struct {
 		name               string
@@ -63,6 +109,7 @@ func TestUnitFolderOwnerRead(t *testing.T) {
 		removed, wantError bool
 	}{
 		{"reassigned", 200, `{"apiVersion":"folder.grafana.app/v1beta1","kind":"Folder","metadata":{"ownerReferences":[{"apiVersion":"iam.grafana.app/v0alpha1","kind":"Team","name":"new","uid":"new"}]}}`, false, false},
+		{"inconsistent", 200, `{"apiVersion":"folder.grafana.app/v1beta1","kind":"Folder","metadata":{"ownerReferences":[{"apiVersion":"iam.grafana.app/v0alpha1","kind":"Team","name":"old","uid":"wrong"}]}}`, false, false},
 		{"detached", 200, `{"apiVersion":"folder.grafana.app/v1beta1","kind":"Folder","metadata":{}}`, true, false},
 		{"missing folder", 404, `{"apiVersion":"v1","kind":"Status","reason":"NotFound","code":404}`, true, false},
 		{"forbidden", 403, `{"apiVersion":"v1","kind":"Status","reason":"Forbidden","code":403}`, false, true},
@@ -83,7 +130,7 @@ func TestUnitFolderOwnerRead(t *testing.T) {
 			require.NoError(t, err)
 			c := &common.Client{GrafanaAPIURLParsed: u, GrafanaHTTPClient: srv.Client(), GrafanaOrgID: 1}
 			c.GrafanaAppPlatformAPI = appclient.New(rest.Config{Host: srv.URL, APIPath: "/apis"}, c)
-			r := folderOwnerResource{basePluginFrameworkResource{commonClient: c}}
+			r := folderOwnerResource{basePluginFrameworkResource{commonClient: c, config: &goapi.TransportConfig{OrgID: 0}}}
 			ctx := t.Context()
 			var schema resource.SchemaResponse
 			r.Schema(ctx, resource.SchemaRequest{}, &schema)
@@ -96,7 +143,11 @@ func TestUnitFolderOwnerRead(t *testing.T) {
 			require.Equal(t, tc.removed, resp.State.Raw.IsNull())
 			if !tc.removed && !tc.wantError {
 				require.False(t, resp.State.Get(ctx, &data).HasError())
-				require.Equal(t, "new", data.TeamUID.ValueString())
+				if tc.name == "inconsistent" {
+					require.True(t, data.TeamUID.IsNull(), "a malformed reference has no single team UID")
+				} else {
+					require.Equal(t, "new", data.TeamUID.ValueString())
+				}
 			}
 		})
 	}

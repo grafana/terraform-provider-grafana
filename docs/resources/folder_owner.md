@@ -3,12 +3,12 @@
 page_title: "grafana_folder_owner Resource - terraform-provider-grafana"
 subcategory: "Grafana OSS"
 description: |-
-  Manages the owning team of an existing Grafana folder, not its permissions or team membership. Requires the folder.grafana.app/v1beta1 API with support for team owner references. Use the same provider organization or Cloud stack as the folder and team. Configure only one owner resource per folder. Destroying this resource detaches the team; it does not delete the folder or team.
+  Manages the owning team of an existing Grafana folder, not its permissions or team membership. Requires the folder.grafana.app/v1beta1 API with support for team owner references. The folder and team must belong to the same organization or Cloud stack. For a non-default self-hosted organization, set org_id to the folder's org_id. Configure only one owner resource per folder. Destroying this resource detaches the team; it does not delete the folder or team.
 ---
 
 # grafana_folder_owner (Resource)
 
-Manages the owning team of an existing Grafana folder, not its permissions or team membership. Requires the `folder.grafana.app/v1beta1` API with support for team owner references. Use the same provider organization or Cloud stack as the folder and team. Configure only one owner resource per folder. Destroying this resource detaches the team; it does not delete the folder or team.
+Manages the owning team of an existing Grafana folder, not its permissions or team membership. Requires the `folder.grafana.app/v1beta1` API with support for team owner references. The folder and team must belong to the same organization or Cloud stack. For a non-default self-hosted organization, set `org_id` to the folder's `org_id`. Configure only one owner resource per folder. Destroying this resource detaches the team; it does not delete the folder or team.
 
 ## Example Usage
 
@@ -22,6 +22,7 @@ resource "grafana_folder" "security" {
 }
 
 resource "grafana_folder_owner" "security" {
+  org_id     = grafana_folder.security.org_id
   folder_uid = grafana_folder.security.uid
   team_uid   = grafana_team.security.team_uid
 }
@@ -33,11 +34,15 @@ resource "grafana_folder_owner" "security" {
 ### Required
 
 - `folder_uid` (String) UID of the folder to manage.
-- `team_uid` (String) UID of the owning team (for example, `grafana_team.security.team_uid`, not the team's numeric ID).
+- `team_uid` (String) UID of an existing team in the folder's organization (use `grafana_team.security.team_uid`, not `.id`). Apply verifies the stored owner reference, not the team's existence, so credentials do not need team-read permission.
+
+### Optional
+
+- `org_id` (String) The Organization ID. If not set, the default organization is used for basic authentication, or the one that owns your service account for token authentication.
 
 ### Read-Only
 
-- `id` (String) The folder UID.
+- `id` (String) The org-qualified folder UID.
 
 ## Import
 
@@ -45,4 +50,5 @@ Import is supported using the following syntax:
 
 ```shell
 terraform import grafana_folder_owner.name "{{ folderUID }}"
+terraform import grafana_folder_owner.name "{{ orgID }}:{{ folderUID }}"
 ```

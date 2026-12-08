@@ -3,8 +3,10 @@ package grafana
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"strings"
 
+	"github.com/grafana/authlib/claims"
 	sdk "github.com/grafana/grafana-app-sdk/resource"
 	"github.com/grafana/terraform-provider-grafana/v4/internal/common"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
@@ -31,7 +33,7 @@ var folderOwnerKind = sdk.Kind{
 }
 
 func makeResourceFolderOwner() *common.Resource {
-	return common.NewResource(common.CategoryGrafanaOSS, folderOwnerName, common.NewResourceID(common.StringIDField("folderUID")), &folderOwnerResource{})
+	return common.NewResource(common.CategoryGrafanaOSS, folderOwnerName, orgResourceIDString("folderUID"), &folderOwnerResource{})
 }
 
 type folderOwnerResource struct{ basePluginFrameworkResource }
@@ -39,6 +41,7 @@ type folderOwnerResource struct{ basePluginFrameworkResource }
 type folderOwnerModel struct {
 	ID        types.String `tfsdk:"id"`
 	FolderUID types.String `tfsdk:"folder_uid"`
+	OrgID     types.String `tfsdk:"org_id"`
 	TeamUID   types.String `tfsdk:"team_uid"`
 }
 
@@ -48,9 +51,10 @@ func (*folderOwnerResource) Metadata(_ context.Context, _ resource.MetadataReque
 
 func (*folderOwnerResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Manages the owning team of an existing Grafana folder, not its permissions or team membership. Requires the `folder.grafana.app/v1beta1` API with support for team owner references. Use the same provider organization or Cloud stack as the folder and team. Configure only one owner resource per folder. Destroying this resource detaches the team; it does not delete the folder or team.",
+		MarkdownDescription: "Manages the owning team of an existing Grafana folder, not its permissions or team membership. Requires the `folder.grafana.app/v1beta1` API with support for team owner references. The folder and team must belong to the same organization or Cloud stack. For a non-default self-hosted organization, set `org_id` to the folder's `org_id`. Configure only one owner resource per folder. Destroying this resource detaches the team; it does not delete the folder or team.",
 		Attributes: map[string]schema.Attribute{
-			"id": schema.StringAttribute{Computed: true, Description: "The folder UID."},
+			"id":     schema.StringAttribute{Computed: true, Description: "The org-qualified folder UID."},
+			"org_id": pluginFrameworkOrgIDAttribute(),
 			"folder_uid": schema.StringAttribute{
 				Required:      true,
 				Description:   "UID of the folder to manage.",
@@ -59,15 +63,28 @@ func (*folderOwnerResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 			},
 			"team_uid": schema.StringAttribute{
 				Required:            true,
-				MarkdownDescription: "UID of the owning team (for example, `grafana_team.security.team_uid`, not the team's numeric ID).",
-				Validators:          []validator.String{stringvalidator.LengthAtLeast(1)},
+				MarkdownDescription: "UID of an existing team in the folder's organization (use `grafana_team.security.team_uid`, not `.id`). Apply verifies the stored owner reference, not the team's existence, so credentials do not need team-read permission.",
+				Validators:          []validator.String{stringvalidator.RegexMatches(common.UIDRegexp, "must be a team UID, not an org-qualified Terraform resource ID")},
 			},
 		},
 	}
 }
 
 func (r *folderOwnerResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("folder_uid"), req, resp)
+	parts, err := orgResourceIDString("folderUID").Split(req.ID)
+	if err != nil {
+		resp.Diagnostics.AddError("Invalid folder owner import ID", err.Error())
+		return
+	}
+	uid := parts[len(parts)-1].(string)
+	if !common.UIDRegexp.MatchString(uid) {
+		resp.Diagnostics.AddError("Invalid folder UID", "Import by folder UID or orgID:folderUID.")
+		return
+	}
+	if len(parts) == 2 {
+		resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("org_id"), strconv.FormatInt(parts[0].(int64), 10))...)
+	}
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("folder_uid"), uid)...)
 }
 
 func (r *folderOwnerResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
@@ -84,11 +101,10 @@ func (r *folderOwnerResource) apply(ctx context.Context, plan tfsdk.Plan, state 
 	if diags.HasError() {
 		return
 	}
-	r.reconcile(ctx, data, false, diags)
+	r.reconcile(ctx, &data, false, diags)
 	if diags.HasError() {
 		return
 	}
-	data.ID = data.FolderUID
 	diags.Append(state.Set(ctx, &data)...)
 }
 
@@ -96,17 +112,42 @@ func (r *folderOwnerResource) Delete(ctx context.Context, req resource.DeleteReq
 	var data folderOwnerModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &data)...)
 	if !resp.Diagnostics.HasError() {
-		r.reconcile(ctx, data, true, &resp.Diagnostics)
+		r.reconcile(ctx, &data, true, &resp.Diagnostics)
 	}
 }
 
-func (r *folderOwnerResource) folderClient(ctx context.Context, uid string, diags *diag.Diagnostics) (sdk.Client, sdk.Identifier) {
+func (r *folderOwnerResource) folderClient(ctx context.Context, data *folderOwnerModel, diags *diag.Diagnostics) (sdk.Client, sdk.Identifier) {
 	ns, nsDiags := r.commonClient.AppPlatformNamespace(ctx)
 	diags.Append(nsDiags...)
-	id := sdk.Identifier{Namespace: ns, Name: uid}
+	id := sdk.Identifier{Namespace: ns, Name: data.FolderUID.ValueString()}
 	if diags.HasError() {
 		return nil, id
 	}
+	// Match grafana_folder and grafana_team: the legacy client's effective org
+	// defaults to 1 for basic auth and 0 for an org-scoped token. It is not
+	// necessarily the org_id configured on the App Platform transport.
+	orgID := r.config.OrgID
+	if !data.OrgID.IsNull() && !data.OrgID.IsUnknown() {
+		var err error
+		orgID, err = strconv.ParseInt(data.OrgID.ValueString(), 10, 64)
+		if err != nil || orgID < 0 || (orgID == 0 && r.config.OrgID != 0) {
+			diags.AddAttributeError(path.Root("org_id"), "Invalid organization ID", "Provide a positive organization ID, or omit org_id to use the folder's default organization.")
+			return nil, id
+		}
+	} else {
+		data.OrgID = types.StringValue(strconv.FormatInt(orgID, 10))
+	}
+	if orgID > 0 {
+		target := claims.OrgNamespaceFormatter(orgID)
+		switch {
+		case r.commonClient.CanOverrideOrg && !strings.HasPrefix(ns, "stacks-"):
+			id.Namespace = target
+		case orgID != r.config.OrgID && target != ns:
+			diags.AddAttributeError(path.Root("org_id"), "Cannot override organization", "Targeting a different organization requires basic authentication on self-hosted Grafana.")
+			return nil, id
+		}
+	}
+	data.ID = types.StringValue(MakeOrgResourceID(orgID, id.Name))
 	cli, err := r.commonClient.GrafanaAppPlatformAPI.ClientFor(folderOwnerKind)
 	if err != nil {
 		diags.AddError("Failed to configure folder client", err.Error())
@@ -120,7 +161,7 @@ func (r *folderOwnerResource) Read(ctx context.Context, req resource.ReadRequest
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	cli, id := r.folderClient(ctx, data.FolderUID.ValueString(), &resp.Diagnostics)
+	cli, id := r.folderClient(ctx, &data, &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -142,13 +183,15 @@ func (r *folderOwnerResource) Read(ctx context.Context, req resource.ReadRequest
 		resp.State.RemoveResource(ctx)
 		return
 	}
-	data.ID = data.FolderUID
-	data.TeamUID = types.StringValue(folder.GetOwnerReferences()[i].Name)
+	data.TeamUID = types.StringNull()
+	if uid := storedTeamUID(folder.GetOwnerReferences()[i]); uid != "" {
+		data.TeamUID = types.StringValue(uid)
+	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 }
 
-func (r *folderOwnerResource) reconcile(ctx context.Context, data folderOwnerModel, detach bool, diags *diag.Diagnostics) {
-	cli, id := r.folderClient(ctx, data.FolderUID.ValueString(), diags)
+func (r *folderOwnerResource) reconcile(ctx context.Context, data *folderOwnerModel, detach bool, diags *diag.Diagnostics) {
+	cli, id := r.folderClient(ctx, data, diags)
 	if diags.HasError() {
 		return
 	}
@@ -182,7 +225,7 @@ func (r *folderOwnerResource) reconcile(ctx context.Context, data folderOwnerMod
 		diags.AddError("Failed to verify folder owner", err.Error())
 		return
 	}
-	if (detach && i >= 0) || (!detach && (i < 0 || updated.GetOwnerReferences()[i].Name != data.TeamUID.ValueString())) {
+	if (detach && i >= 0) || (!detach && (i < 0 || storedTeamUID(updated.GetOwnerReferences()[i]) != data.TeamUID.ValueString())) {
 		diags.AddError("Folder owner was not updated", fmt.Sprintf("Folder %q did not return the requested owner change. Check that the instance supports team-owned folders.", id.Name))
 	}
 }
@@ -201,6 +244,14 @@ func teamOwnerIndex(refs []metav1.OwnerReference) (int, error) {
 	return index, nil
 }
 
+// There is no single owning team when the header (uid) and search index (name) disagree.
+func storedTeamUID(ref metav1.OwnerReference) string {
+	if ref.Name != string(ref.UID) {
+		return ""
+	}
+	return ref.Name
+}
+
 func folderOwnerPatch(folder metav1.Object, teamUID string, detach bool) (sdk.PatchRequest, error) {
 	refs := folder.GetOwnerReferences()
 	i, err := teamOwnerIndex(refs)
@@ -211,12 +262,12 @@ func folderOwnerPatch(folder metav1.Object, teamUID string, detach bool) (sdk.Pa
 	var op sdk.PatchOperation
 	switch {
 	case detach:
-		if i < 0 || refs[i].Name != teamUID {
+		if i < 0 || storedTeamUID(refs[i]) != teamUID {
 			return sdk.PatchRequest{}, nil
 		}
 		op = sdk.PatchOperation{Operation: sdk.PatchOpRemove, Path: fmt.Sprintf("%s/%d", path, i)}
 	case i >= 0:
-		if refs[i].Name == teamUID {
+		if storedTeamUID(refs[i]) == teamUID {
 			return sdk.PatchRequest{}, nil
 		}
 		ref := refs[i] // preserve controller and blockOwnerDeletion flags

@@ -7,6 +7,7 @@ resource "grafana_folder" "security" {
 }
 
 resource "grafana_folder_owner" "security" {
+  org_id     = grafana_folder.security.org_id
   folder_uid = grafana_folder.security.uid
   team_uid   = grafana_team.security.team_uid
 }

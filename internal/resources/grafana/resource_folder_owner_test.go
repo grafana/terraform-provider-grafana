@@ -18,7 +18,7 @@ import (
 )
 
 func TestAccFolderOwner(t *testing.T) {
-	testutils.CheckOSSTestsEnabled(t, ">=13.0.0")
+	testutils.CheckOSSTestsEnabled(t, ">=12.2.0")
 
 	const owner = "grafana_folder_owner.security"
 	uid := "tf-folder-owner-" + acctest.RandString(10)
@@ -69,6 +69,17 @@ resource "grafana_folder_owner" "security" {
 			return nil
 		}
 	}
+	patchFolder := func(patch string) func() {
+		return func() {
+			req, err := http.NewRequestWithContext(ctx, http.MethodPatch, client.GrafanaSubpath(folderPath), strings.NewReader(patch))
+			require.NoError(t, err)
+			req.Header.Set("Content-Type", "application/json-patch+json")
+			resp, err := client.GrafanaHTTPClient.Do(req)
+			require.NoError(t, err)
+			defer resp.Body.Close()
+			require.Equal(t, http.StatusOK, resp.StatusCode)
+		}
+	}
 	resource.ParallelTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
@@ -77,16 +88,10 @@ resource "grafana_folder_owner" "security" {
 			// A legacy folder title update must not discard the ownership metadata.
 			{Config: strings.Replace(config("blue"), "title = \""+uid+"\"", "title = \""+uid+" renamed\"", 1), Check: checkOwner("blue")},
 			{Config: config("red"), Check: checkOwner("red")},
-			{Config: config("red"), PlanOnly: true, ExpectNonEmptyPlan: true, PreConfig: func() {
-				// Simulate an operator detaching the owner in Grafana.
-				req, err := http.NewRequestWithContext(ctx, http.MethodPatch, client.GrafanaSubpath(folderPath), strings.NewReader(`[{"op":"remove","path":"/metadata/ownerReferences"}]`))
-				require.NoError(t, err)
-				req.Header.Set("Content-Type", "application/json-patch+json")
-				resp, err := client.GrafanaHTTPClient.Do(req)
-				require.NoError(t, err)
-				defer resp.Body.Close()
-				require.Equal(t, http.StatusOK, resp.StatusCode)
-			}},
+			{Config: config("red"), PlanOnly: true, ExpectNonEmptyPlan: true, PreConfig: patchFolder(`[{"op":"remove","path":"/metadata/ownerReferences"}]`)},
+			{Config: config("red"), Check: checkOwner("red")},
+			// Keep the configured name but change the UID used by the folder header.
+			{Config: config("red"), PlanOnly: true, ExpectNonEmptyPlan: true, PreConfig: patchFolder(`[{"op":"replace","path":"/metadata/ownerReferences/0/uid","value":"different-team"}]`)},
 			{Config: config("red"), Check: checkOwner("red")},
 			{Config: base, Check: checkOwner("")},
 		},

@@ -114,6 +114,7 @@ var knownReferences = []string{
 	"grafana_folder.org_id=grafana_organization.org_id",
 	"grafana_folder.parent_folder_uid=grafana_folder.uid",
 	"grafana_folder_owner.folder_uid=grafana_folder.uid",
+	"grafana_folder_owner.org_id=grafana_folder.org_id",
 	"grafana_folder_owner.team_uid=grafana_team.team_uid",
 	"grafana_folder_permission.folder_uid=grafana_folder.uid",
 	"grafana_folder_permission.team_id=grafana_team.id",
