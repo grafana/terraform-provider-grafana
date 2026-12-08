@@ -126,6 +126,7 @@ body:
         - grafana_fleet_management_pipeline (resource)
         - grafana_folder (data source)
         - grafana_folder (resource)
+        - grafana_folder_owner (resource)
         - grafana_folder_permission (resource)
         - grafana_folder_permission_item (resource)
         - grafana_folders (data source)
