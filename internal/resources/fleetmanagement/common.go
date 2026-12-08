@@ -1,8 +1,12 @@
 package fleetmanagement
 
 import (
+	"context"
 	"fmt"
 
+	"connectrpc.com/connect"
+	collectorv2 "github.com/grafana/fleet-management-api/api/gen/proto/go/collector/v2"
+	"github.com/grafana/fleet-management-api/api/gen/proto/go/collector/v2/collectorv2connect"
 	"github.com/grafana/terraform-provider-grafana/v5/internal/common"
 	"github.com/grafana/terraform-provider-grafana/v5/internal/common/fleetmanagementapi"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
@@ -59,4 +63,20 @@ func withClientForResource(req resource.ConfigureRequest, resp *resource.Configu
 	}
 
 	return client.FleetManagementClient, nil
+}
+
+func listAllCollectors(ctx context.Context, client collectorv2connect.CollectorServiceClient) ([]*collectorv2.Collector, error) {
+	var collectors []*collectorv2.Collector
+	pageToken := ""
+	for {
+		resp, err := client.ListCollectors(ctx, connect.NewRequest(&collectorv2.ListCollectorsRequest{PageToken: pageToken}))
+		if err != nil {
+			return nil, err
+		}
+		collectors = append(collectors, resp.Msg.Collectors...)
+		pageToken = resp.Msg.NextPageToken
+		if pageToken == "" {
+			return collectors, nil
+		}
+	}
 }

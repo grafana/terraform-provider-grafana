@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"connectrpc.com/connect"
-	pipelinev1 "github.com/grafana/fleet-management-api/api/gen/proto/go/pipeline/v1"
+	pipelinev2 "github.com/grafana/fleet-management-api/api/gen/proto/go/pipeline/v2"
 	"github.com/grafana/terraform-provider-grafana/v5/internal/common"
 	"github.com/grafana/terraform-provider-grafana/v5/internal/testutils"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/acctest"
@@ -707,7 +707,7 @@ func testAccPipelineResourceExists(ctx context.Context, resourceName string) res
 
 		client := testutils.Provider.Meta().(*common.Client).FleetManagementClient.PipelineServiceClient
 
-		getReq := &pipelinev1.GetPipelineRequest{
+		getReq := &pipelinev2.GetPipelineRequest{
 			Id: pipelineID,
 		}
 		_, err := client.GetPipeline(ctx, connect.NewRequest(getReq))
@@ -723,7 +723,7 @@ func testAccPipelineResourceCheckDestroy(ctx context.Context, pipelineName strin
 	return func(s *terraform.State) error {
 		client := testutils.Provider.Meta().(*common.Client).FleetManagementClient.PipelineServiceClient
 
-		getIDReq := &pipelinev1.GetPipelineIDRequest{
+		getIDReq := &pipelinev2.GetPipelineIDRequest{
 			Name: pipelineName,
 		}
 		_, err := client.GetPipelineID(ctx, connect.NewRequest(getIDReq))

@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	pipelinev1 "github.com/grafana/fleet-management-api/api/gen/proto/go/pipeline/v1"
+	pipelinev2 "github.com/grafana/fleet-management-api/api/gen/proto/go/pipeline/v2"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -28,7 +28,7 @@ type pipelineModel struct {
 // planOrPriorState optionally supplies:
 //   - preferred contents when semantically equal to the GET body (#2632)
 //   - enabled and config_type when the API omits them (avoids inconsistent state after apply)
-func pipelineMessageToModel(ctx context.Context, msg *pipelinev1.Pipeline, planOrPriorState *pipelineModel) (*pipelineModel, diag.Diagnostics) {
+func pipelineMessageToModel(ctx context.Context, msg *pipelinev2.Pipeline, planOrPriorState *pipelineModel) (*pipelineModel, diag.Diagnostics) {
 	matcherValues, diags := stringSliceToMatcherValues(ctx, msg.Matchers)
 	if diags.HasError() {
 		return nil, diags
@@ -84,7 +84,7 @@ func pipelineMessageToModel(ctx context.Context, msg *pipelinev1.Pipeline, planO
 // check's Read (prior state) can differ for the same GET body. The second pass uses the
 // first pass output as prefs, matching that Read path. terraform_source_namespace is
 // always taken from the API response, not from prefs (schema default aligns plan when unset).
-func reconcilePipelineModelForApply(ctx context.Context, msg *pipelinev1.Pipeline, initial *pipelineModel) (*pipelineModel, diag.Diagnostics) {
+func reconcilePipelineModelForApply(ctx context.Context, msg *pipelinev2.Pipeline, initial *pipelineModel) (*pipelineModel, diag.Diagnostics) {
 	var diags diag.Diagnostics
 	first, step := pipelineMessageToModel(ctx, msg, initial)
 	diags.Append(step...)
@@ -115,13 +115,13 @@ func choosePipelineContents(ctx context.Context, preferred *PipelineConfigValue,
 	return apiContents, diags
 }
 
-func pipelineModelToMessage(ctx context.Context, model *pipelineModel) (*pipelinev1.Pipeline, diag.Diagnostics) {
+func pipelineModelToMessage(ctx context.Context, model *pipelineModel) (*pipelinev2.Pipeline, diag.Diagnostics) {
 	matchers, diags := matcherValuesToStringSlice(ctx, model.Matchers)
 	if diags.HasError() {
 		return nil, diags
 	}
 
-	return &pipelinev1.Pipeline{
+	return &pipelinev2.Pipeline{
 		Name:       model.Name.ValueString(),
 		Contents:   model.Contents.ValueString(),
 		Matchers:   matchers,
@@ -132,20 +132,20 @@ func pipelineModelToMessage(ctx context.Context, model *pipelineModel) (*pipelin
 	}, nil
 }
 
-func terraformSourceNamespaceFromAPI(src *pipelinev1.PipelineSource) types.String {
-	if src != nil && src.GetType() == pipelinev1.PipelineSource_SOURCE_TYPE_TERRAFORM && src.GetNamespace() != "" {
+func terraformSourceNamespaceFromAPI(src *pipelinev2.PipelineSource) types.String {
+	if src != nil && src.GetType() == pipelinev2.PipelineSource_SOURCE_TYPE_TERRAFORM && src.GetNamespace() != "" {
 		return types.StringValue(src.GetNamespace())
 	}
 	return types.StringValue(defaultTerraformPipelineSourceNamespace)
 }
 
-func terraformPipelineSourceFromModel(ns types.String) *pipelinev1.PipelineSource {
+func terraformPipelineSourceFromModel(ns types.String) *pipelinev2.PipelineSource {
 	namespace := defaultTerraformPipelineSourceNamespace
 	if !ns.IsNull() && !ns.IsUnknown() && ns.ValueString() != "" {
 		namespace = ns.ValueString()
 	}
-	return &pipelinev1.PipelineSource{
-		Type:      pipelinev1.PipelineSource_SOURCE_TYPE_TERRAFORM,
+	return &pipelinev2.PipelineSource{
+		Type:      pipelinev2.PipelineSource_SOURCE_TYPE_TERRAFORM,
 		Namespace: namespace,
 	}
 }
@@ -183,24 +183,24 @@ func matcherValuesToStringSlice(ctx context.Context, matcherValues ListOfPrometh
 	return result, diags
 }
 
-func configTypeToString(ct pipelinev1.ConfigType) string {
+func configTypeToString(ct pipelinev2.ConfigType) string {
 	switch ct {
-	case pipelinev1.ConfigType_CONFIG_TYPE_ALLOY:
+	case pipelinev2.ConfigType_CONFIG_TYPE_ALLOY:
 		return ConfigTypeAlloy
-	case pipelinev1.ConfigType_CONFIG_TYPE_OTEL:
+	case pipelinev2.ConfigType_CONFIG_TYPE_OTEL:
 		return ConfigTypeOtel
 	default:
 		return ""
 	}
 }
 
-func stringToConfigType(s string) pipelinev1.ConfigType {
+func stringToConfigType(s string) pipelinev2.ConfigType {
 	switch s {
 	case ConfigTypeAlloy:
-		return pipelinev1.ConfigType_CONFIG_TYPE_ALLOY
+		return pipelinev2.ConfigType_CONFIG_TYPE_ALLOY
 	case ConfigTypeOtel:
-		return pipelinev1.ConfigType_CONFIG_TYPE_OTEL
+		return pipelinev2.ConfigType_CONFIG_TYPE_OTEL
 	default:
-		return pipelinev1.ConfigType_CONFIG_TYPE_UNSPECIFIED
+		return pipelinev2.ConfigType_CONFIG_TYPE_UNSPECIFIED
 	}
 }

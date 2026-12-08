@@ -8,7 +8,7 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
-	collectorv1 "github.com/grafana/fleet-management-api/api/gen/proto/go/collector/v1"
+	collectorv2 "github.com/grafana/fleet-management-api/api/gen/proto/go/collector/v2"
 	"github.com/grafana/terraform-provider-grafana/v5/internal/common"
 	"github.com/grafana/terraform-provider-grafana/v5/internal/testutils"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/acctest"
@@ -238,7 +238,7 @@ func testAccCollectorResourceExists(ctx context.Context, resourceName string) re
 
 		client := testutils.Provider.Meta().(*common.Client).FleetManagementClient.CollectorServiceClient
 
-		getReq := &collectorv1.GetCollectorRequest{
+		getReq := &collectorv2.GetCollectorRequest{
 			Id: collectorID,
 		}
 		_, err := client.GetCollector(ctx, connect.NewRequest(getReq))
@@ -254,7 +254,7 @@ func testAccCollectorResourceCheckDestroy(ctx context.Context, collectorID strin
 	return func(s *terraform.State) error {
 		client := testutils.Provider.Meta().(*common.Client).FleetManagementClient.CollectorServiceClient
 
-		getReq := &collectorv1.GetCollectorRequest{
+		getReq := &collectorv2.GetCollectorRequest{
 			Id: collectorID,
 		}
 		_, err := client.GetCollector(ctx, connect.NewRequest(getReq))
