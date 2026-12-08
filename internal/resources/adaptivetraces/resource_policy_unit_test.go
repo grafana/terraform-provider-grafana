@@ -18,7 +18,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 	"github.com/stretchr/testify/require"
 
-	"github.com/grafana/terraform-provider-grafana/v4/internal/common/adaptivetracesapi"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/common/adaptivetracesapi"
 )
 
 const (

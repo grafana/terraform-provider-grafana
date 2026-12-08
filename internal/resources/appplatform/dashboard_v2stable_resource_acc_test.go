@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/grafana/terraform-provider-grafana/v4/internal/testutils"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/testutils"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/acctest"
 	terraformresource "github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
 )
@@ -17,7 +17,7 @@ func TestAccDashboardV2Stable_basic(t *testing.T) {
 	randSuffix := acctest.RandString(6)
 
 	terraformresource.ParallelTest(t, terraformresource.TestCase{
-		ProtoV5ProviderFactories: testutils.ProtoV5ProviderFactories,
+		ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
 		Steps: []terraformresource.TestStep{
 			{
 				Config: testAccDashboardV2StableBasic(randSuffix),

@@ -18,20 +18,20 @@ import (
 	"github.com/grafana/machine-learning-go-client/mlapi"
 	"github.com/grafana/slo-openapi-client/go/slo"
 	SMAPI "github.com/grafana/synthetic-monitoring-api-go-client"
-	"github.com/grafana/terraform-provider-grafana/v4/internal/resources/appplatform/client"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/resources/appplatform/client"
 
 	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 
-	"github.com/grafana/terraform-provider-grafana/v4/internal/common/adaptivetracesapi"
-	"github.com/grafana/terraform-provider-grafana/v4/internal/common/agento11yapi"
-	"github.com/grafana/terraform-provider-grafana/v4/internal/common/assistantapi"
-	"github.com/grafana/terraform-provider-grafana/v4/internal/common/cloudintegrationsapi"
-	"github.com/grafana/terraform-provider-grafana/v4/internal/common/cloudproviderapi"
-	"github.com/grafana/terraform-provider-grafana/v4/internal/common/connectionsapi"
-	"github.com/grafana/terraform-provider-grafana/v4/internal/common/fleetmanagementapi"
-	"github.com/grafana/terraform-provider-grafana/v4/internal/common/frontendo11yapi"
-	"github.com/grafana/terraform-provider-grafana/v4/internal/common/k6providerapi"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/common/adaptivetracesapi"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/common/agento11yapi"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/common/assistantapi"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/common/cloudintegrationsapi"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/common/cloudproviderapi"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/common/connectionsapi"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/common/fleetmanagementapi"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/common/frontendo11yapi"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/common/k6providerapi"
 )
 
 type Client struct {

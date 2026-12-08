@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -77,6 +78,9 @@ type App struct {
 	AllowedRate        uint64            `json:"allowedRate,omitempty"`
 	Settings           map[string]string `json:"settings,omitempty"`
 	CollectEndpointURL string            `json:"collectEndpointURL,omitempty"`
+	// Datasource is the backend ("loki" or "pinot") the app's telemetry is queried from.
+	// It is read-only on create and on the general app update; use UpdateAppDatasource to change it.
+	Datasource string `json:"datasource,omitempty"`
 
 	CreatedAt *time.Time `json:"createdAt,omitempty"`
 	UpdatedAt *time.Time `json:"updatedAt,omitempty"`
@@ -183,6 +187,29 @@ func (c *Client) UpdateApp(ctx context.Context, baseURL string, stackID int64, a
 	return app, nil
 }
 
+type appDatasource struct {
+	Datasource string `json:"datasource"`
+}
+
+// UpdateAppDatasource changes the app's telemetry datasource through the dedicated
+// PUT /app/{id}/datasource endpoint and returns the datasource now stored.
+func (c *Client) UpdateAppDatasource(ctx context.Context, baseURL string, stackID int64, appID int64, datasource string) (string, error) {
+	path := fmt.Sprintf("%s/app/%d/datasource", pathPrefix, appID)
+	var resp appDatasource
+	err := c.doAPIRequest(ctx, baseURL, stackID, http.MethodPut, path, appDatasource{Datasource: datasource}, &resp)
+	var apiErr *APIError
+	if errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusBadRequest && apiErr.Message == datasourceUpdatesDisabledMessage {
+		return "", fmt.Errorf("failed to update faro app datasource id=%d: %w", appID, ErrDatasourceUpdatesDisabled)
+	}
+	if errors.Is(err, ErrNotFound) {
+		return "", fmt.Errorf("failed to update faro app datasource id=%d: %w (the app does not exist, or the datasource endpoint is not available for this stack yet)", appID, err)
+	}
+	if err != nil {
+		return "", fmt.Errorf("failed to update faro app datasource id=%d: %w", appID, err)
+	}
+	return resp.Datasource, nil
+}
+
 func (c *Client) DeleteApp(ctx context.Context, baseURL string, stackID int64, appID int64) error {
 	path := fmt.Sprintf("%s/app/%d", pathPrefix, appID)
 	err := c.doAPIRequest(ctx, baseURL, stackID, http.MethodDelete, path, nil, nil)
@@ -195,7 +222,23 @@ func (c *Client) DeleteApp(ctx context.Context, baseURL string, stackID int64, a
 var (
 	ErrNotFound     = fmt.Errorf("not found")
 	ErrUnauthorized = fmt.Errorf("request not authorized for stack")
+	// ErrDatasourceUpdatesDisabled is returned by UpdateAppDatasource when the API has
+	// datasource changes switched off for the stack's region.
+	ErrDatasourceUpdatesDisabled = errors.New("app datasource updates are not enabled for this stack")
 )
+
+// datasourceUpdatesDisabledMessage is the API's error message while datasource updates are switched off.
+const datasourceUpdatesDisabledMessage = "app datasource updates are disabled"
+
+// APIError is an error response from the API that carried a message.
+type APIError struct {
+	StatusCode int
+	Message    string
+}
+
+func (e *APIError) Error() string {
+	return fmt.Sprintf("status: %d: %s", e.StatusCode, e.Message)
+}
 
 func (c *Client) doAPIRequest(ctx context.Context, rawURL string, stackID int64, method string, path string, body any, responseData any) error {
 	parsedURL, err := url.Parse(rawURL)
@@ -243,6 +286,12 @@ func (c *Client) doAPIRequest(ctx context.Context, rawURL string, stackID int64,
 	case resp.StatusCode == http.StatusUnauthorized:
 		return ErrUnauthorized
 	case resp.StatusCode >= 400:
+		var apiErr struct {
+			Error string `json:"error"`
+		}
+		if json.Unmarshal(bodyContents, &apiErr) == nil && apiErr.Error != "" {
+			return &APIError{StatusCode: resp.StatusCode, Message: apiErr.Error}
+		}
 		return fmt.Errorf("status: %d", resp.StatusCode)
 	case responseData == nil || resp.StatusCode == http.StatusNoContent:
 		return nil
@@ -289,6 +338,7 @@ func (a *App) UnmarshalJSON(input []byte) error {
 	a.UpdatedAt = raw.UpdatedAt
 	a.DeletedAt = raw.DeletedAt
 	a.CollectEndpointURL = raw.CollectEndpointURL
+	a.Datasource = raw.Datasource
 
 	return nil
 }

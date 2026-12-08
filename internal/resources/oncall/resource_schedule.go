@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	onCallAPI "github.com/grafana/amixr-api-go-client"
-	"github.com/grafana/terraform-provider-grafana/v4/internal/common"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/common"
 	"github.com/hashicorp/go-cty/cty"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
@@ -41,6 +41,17 @@ func resourceSchedule() *common.Resource {
 				Required:     true,
 				ValidateFunc: validation.StringIsNotEmpty,
 				Description:  "The schedule's name.",
+			},
+			"labels": {
+				Type:       schema.TypeSet,
+				Optional:   true,
+				Computed:   true,
+				ConfigMode: schema.SchemaConfigModeAttr,
+				Elem: &schema.Resource{Schema: map[string]*schema.Schema{
+					"key":   {Type: schema.TypeString, Required: true},
+					"value": {Type: schema.TypeString, Required: true},
+				}},
+				Description: "Key and value names of labels assigned to this schedule. Omit labels to preserve existing labels, or set `labels = []` to clear them.",
 			},
 			"team_id": {
 				Type:        schema.TypeString,
@@ -137,6 +148,7 @@ func resourceScheduleCreate(ctx context.Context, d *schema.ResourceData, client 
 	slackData := d.Get("slack").([]any)
 
 	createOptions := &onCallAPI.CreateScheduleOptions{
+		Labels: expandLabels(d.Get("labels").(*schema.Set).List()),
 		TeamId: teamIDData,
 		Name:   nameData,
 		Type:   typeData,
@@ -247,6 +259,9 @@ func resourceScheduleUpdate(ctx context.Context, d *schema.ResourceData, client 
 		}
 	}
 
+	if labelsSetInConfig(d.GetRawConfig(), "labels") && d.HasChange("labels") {
+		updateOptions.Labels = onCallAPI.LabelList(expandLabels(d.Get("labels").(*schema.Set).List()))
+	}
 	schedule, _, err := client.Schedules.UpdateSchedule(d.Id(), updateOptions)
 	if err != nil {
 		return diag.FromErr(err)
@@ -267,6 +282,9 @@ func resourceScheduleRead(ctx context.Context, d *schema.ResourceData, client *o
 		return diag.FromErr(err)
 	}
 
+	if err := d.Set("labels", flattenLabels(schedule.Labels)); err != nil {
+		return diag.FromErr(err)
+	}
 	d.Set("name", schedule.Name)
 	d.Set("team_id", schedule.TeamId)
 	d.Set("type", schedule.Type)

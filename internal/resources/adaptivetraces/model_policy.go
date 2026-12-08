@@ -9,7 +9,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
-	"github.com/grafana/terraform-provider-grafana/v4/internal/common/adaptivetracesapi"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/common/adaptivetracesapi"
 )
 
 type policyModel struct {

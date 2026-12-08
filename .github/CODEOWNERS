@@ -77,6 +77,7 @@
 /internal/resources/appplatform/playlist_resource*                               @grafana/grafana-app-platform-squad
 /internal/resources/appplatform/playlist_v1_resource*                            @grafana/grafana-app-platform-squad
 /internal/resources/appplatform/query_resource*                                  @grafana/grafana-app-platform-squad
+/internal/resources/appplatform/receiver_resource*                               @grafana/alerting-backend
 /internal/resources/appplatform/recordingrule_v0alpha1_resource*                 @grafana/alerting-squad
 /internal/resources/appplatform/recordingrule_v1beta1_resource*                  @grafana/alerting-squad
 /internal/resources/appplatform/repository_resource*                             @grafana/grafana-app-platform-squad
@@ -165,6 +166,7 @@
 /internal/resources/grafana/resource_data_source_permission*                     @grafana/access-squad
 /internal/resources/grafana/resource_data_source_permission_item*                @grafana/access-squad
 /internal/resources/grafana/resource_folder*                                     @grafana/grafana-search-and-storage
+/internal/resources/grafana/resource_folder_owner*                               @grafana/grafana-search-and-storage
 /internal/resources/grafana/resource_folder_permission*                          @grafana/access-squad
 /internal/resources/grafana/resource_folder_permission_item*                     @grafana/access-squad
 /internal/resources/grafana/resource_library_panel*                              @grafana/dataviz-squad
@@ -267,6 +269,7 @@
 /examples/resources/grafana_apps_dashboard_dashboard_v2beta1/*                   @grafana/grafana-app-platform-squad
 /examples/resources/grafana_apps_generic_resource/*                              @grafana/grafana-app-platform-squad
 /examples/resources/grafana_apps_notifications_inhibitionrule_v1beta1/*          @grafana/alerting-squad
+/examples/resources/grafana_apps_notifications_receiver_v1beta1/*                @grafana/alerting-backend
 /examples/resources/grafana_apps_notifications_routingtree_v1beta1/*             @grafana/alerting-squad
 /examples/resources/grafana_apps_notifications_templategroup_v1beta1/*           @grafana/alerting-backend
 /examples/resources/grafana_apps_notifications_timeinterval_v1beta1/*            @grafana/alerting-backend
@@ -333,6 +336,7 @@
 /examples/resources/grafana_fleet_management_collector/*                         @grafana/fleet-management-backend
 /examples/resources/grafana_fleet_management_pipeline/*                          @grafana/fleet-management-backend
 /examples/resources/grafana_folder/*                                             @grafana/grafana-search-and-storage
+/examples/resources/grafana_folder_owner/*                                       @grafana/grafana-search-and-storage
 /examples/resources/grafana_folder_permission/*                                  @grafana/access-squad
 /examples/resources/grafana_folder_permission_item/*                             @grafana/access-squad
 /examples/resources/grafana_frontend_o11y_app/*                                  @grafana/frontend-o11y
@@ -361,6 +365,7 @@
 /examples/resources/grafana_oncall_route/*                                       @grafana/grafana-irm-backend
 /examples/resources/grafana_oncall_schedule/*                                    @grafana/grafana-irm-backend
 /examples/resources/grafana_oncall_team_access_management/*                      @grafana/grafana-irm-backend
+/examples/resources/grafana_oncall_team_hours/*                                  @grafana/grafana-irm-backend
 /examples/resources/grafana_oncall_user_notification_rule/*                      @grafana/grafana-irm-backend
 /examples/resources/grafana_organization/*                                       @grafana/access-squad
 /examples/resources/grafana_organization_preferences/*                           @grafana/access-squad
@@ -452,6 +457,7 @@
 /docs/resources/apps_dashboard_dashboard_v2beta1.md                              @grafana/grafana-app-platform-squad
 /docs/resources/apps_generic_resource.md                                         @grafana/grafana-app-platform-squad
 /docs/resources/apps_notifications_inhibitionrule_v1beta1.md                     @grafana/alerting-squad
+/docs/resources/apps_notifications_receiver_v1beta1.md                           @grafana/alerting-backend
 /docs/resources/apps_notifications_routingtree_v1beta1.md                        @grafana/alerting-squad
 /docs/resources/apps_notifications_templategroup_v1beta1.md                      @grafana/alerting-backend
 /docs/resources/apps_notifications_timeinterval_v1beta1.md                       @grafana/alerting-backend
@@ -521,6 +527,7 @@
 /docs/resources/fleet_management_collector.md                                    @grafana/fleet-management-backend
 /docs/resources/fleet_management_pipeline.md                                     @grafana/fleet-management-backend
 /docs/resources/folder.md                                                        @grafana/grafana-search-and-storage
+/docs/resources/folder_owner.md                                                  @grafana/grafana-search-and-storage
 /docs/resources/folder_permission.md                                             @grafana/access-squad
 /docs/resources/folder_permission_item.md                                        @grafana/access-squad
 /docs/resources/frontend_o11y_app.md                                             @grafana/frontend-o11y
@@ -549,6 +556,7 @@
 /docs/resources/oncall_route.md                                                  @grafana/grafana-irm-backend
 /docs/resources/oncall_schedule.md                                               @grafana/grafana-irm-backend
 /docs/resources/oncall_team_access_management.md                                 @grafana/grafana-irm-backend
+/docs/resources/oncall_team_hours.md                                             @grafana/grafana-irm-backend
 /docs/resources/oncall_user_notification_rule.md                                 @grafana/grafana-irm-backend
 /docs/resources/organization.md                                                  @grafana/access-squad
 /docs/resources/organization_preferences.md                                      @grafana/access-squad

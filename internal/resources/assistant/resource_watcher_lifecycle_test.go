@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/grafana/terraform-provider-grafana/v4/internal/testutils"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/testutils"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/terraform"
 )
@@ -194,7 +194,7 @@ func TestUnitWatcherTerraformLifecycle(t *testing.T) {
 	renamed := f.config("renamed", actions, setup)
 	removed := f.config("renamed", "", setup)
 	resource.UnitTest(t, resource.TestCase{
-		ProtoV5ProviderFactories: testutils.ProtoV5ProviderFactories,
+		ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
 		CheckDestroy: func(*terraform.State) error {
 			f.mu.Lock()
 			defer f.mu.Unlock()
@@ -231,7 +231,7 @@ func TestUnitWatcherTerraformTimeoutRetainsParent(t *testing.T) {
  timeout_seconds = 1
 }`)
 	resource.UnitTest(t, resource.TestCase{
-		ProtoV5ProviderFactories: testutils.ProtoV5ProviderFactories,
+		ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			{Config: config, ExpectError: regexp.MustCompile("Watcher setup did not complete")},
 			{Config: config, PreConfig: func() {
@@ -261,7 +261,7 @@ func TestUnitWatcherTerraformScopeReplacement(t *testing.T) {
 	initial := f.config("scope", "", "")
 	changed := strings.Replace(initial, "Monitor managed alerts", "Monitor different alerts", 1)
 	resource.UnitTest(t, resource.TestCase{
-		ProtoV5ProviderFactories: testutils.ProtoV5ProviderFactories,
+		ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			{Config: initial},
 			{Config: changed, Check: func(*terraform.State) error {
@@ -288,7 +288,7 @@ func TestUnitWatcherTerraformUnknownActionValues(t *testing.T) {
  input = "test-team"
 }`)
 	resource.UnitTest(t, resource.TestCase{
-		ProtoV5ProviderFactories: testutils.ProtoV5ProviderFactories,
+		ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			{Config: config, Check: resource.TestCheckResourceAttr("grafana_assistant_watcher.test", "actions.investigation.team_names.0", "test-team")},
 			{Config: config, PlanOnly: true},
@@ -303,7 +303,7 @@ func TestUnitWatcherTerraformEmptyOptionalConfiguration(t *testing.T) {
  labels = {}
  actions {}`, "")
 	resource.UnitTest(t, resource.TestCase{
-		ProtoV5ProviderFactories: testutils.ProtoV5ProviderFactories,
+		ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
 		Steps:                    []resource.TestStep{{Config: config}, {Config: config, PlanOnly: true}, {Config: f.config("removed", "", "")}, {Config: f.config("removed", "", ""), PlanOnly: true}},
 	})
 }
@@ -324,7 +324,7 @@ func TestUnitWatcherTerraformInvestigationTeams(t *testing.T) {
 			if tc.want != "" {
 				step.ExpectError = regexp.MustCompile(tc.want)
 			}
-			resource.UnitTest(t, resource.TestCase{ProtoV5ProviderFactories: testutils.ProtoV5ProviderFactories, Steps: []resource.TestStep{step}})
+			resource.UnitTest(t, resource.TestCase{ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories, Steps: []resource.TestStep{step}})
 			if tc.want != "" && f.creates != 0 {
 				t.Fatal("invalid investigation reached the API")
 			}
@@ -345,7 +345,7 @@ func TestUnitWatcherTerraformCombinedUpdateRetryPreservesTeam(t *testing.T) {
   }
  }`, "")
 	resource.UnitTest(t, resource.TestCase{
-		ProtoV5ProviderFactories: testutils.ProtoV5ProviderFactories,
+		ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			{Config: initial},
 			{ResourceName: "grafana_assistant_watcher.test", ImportState: true, ImportStateVerify: true, PreConfig: func() {
@@ -383,7 +383,7 @@ func TestUnitWatcherTerraformResolvedInvalidTeams(t *testing.T) {
  }
 }`, fmt.Sprintf(`resource "terraform_data" "teams" { input = %s }`, tc.value))
 			resource.UnitTest(t, resource.TestCase{
-				ProtoV5ProviderFactories: testutils.ProtoV5ProviderFactories,
+				ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
 				Steps:                    []resource.TestStep{{Config: config, ExpectError: regexp.MustCompile(tc.want)}},
 			})
 			if f.creates != 0 {

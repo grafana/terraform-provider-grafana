@@ -13,7 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/grafana/terraform-provider-grafana/v4/internal/common/frontendo11yapi"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/common/frontendo11yapi"
 )
 
 func Test_NewClient(t *testing.T) {
@@ -162,7 +162,8 @@ func TestClient_GetApp(t *testing.T) {
     			    "id": 1,
     			    "url": "*"
     			}],
-				"allowedRate": 0
+				"allowedRate": 0,
+				"datasource": "pinot"
 			}`))
 		}))
 		defer svr.Close()
@@ -183,6 +184,7 @@ func TestClient_GetApp(t *testing.T) {
 				},
 			},
 			AllowedRate: 0,
+			Datasource:  "pinot",
 		}, acutalApp)
 	})
 
@@ -698,4 +700,87 @@ func TestClient_FaroEndpointURL(t *testing.T) {
 		url = c.FaroEndpointURL("prod-us-east-0", time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC))
 		assert.Equal(t, customURL, url)
 	})
+}
+
+func TestClient_UpdateAppDatasource(t *testing.T) {
+	defaultHeaders := map[string]string{"Grafana-Terraform-Provider": "True"}
+	t.Run("successfully sends request and receives response", func(t *testing.T) {
+		svr := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			assert.Equal(t, http.MethodPut, r.Method)
+			assert.Equal(t, "True", r.Header.Get("Grafana-Terraform-Provider"))
+			assert.Equal(t, "Bearer 1:some token", r.Header.Get("Authorization"))
+			assert.Equal(t, "1", r.Header.Get("X-Scope-OrgID"))
+			assert.Equal(t, "/api/v1/app/2/datasource", r.URL.Path)
+			requestBody, err := io.ReadAll(r.Body)
+			require.NoError(t, err)
+			assert.JSONEq(t, `{"datasource": "pinot"}`, string(requestBody))
+
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte(`{"datasource": "pinot"}`))
+		}))
+		defer svr.Close()
+
+		c, err := frontendo11yapi.NewClient("", "grafana-dev.com", "some token", svr.Client(), "some-user-agent", defaultHeaders)
+		require.NoError(t, err)
+		datasource, err := c.UpdateAppDatasource(context.Background(), svr.URL, 1, 2, "pinot")
+		require.NoError(t, err)
+		assert.Equal(t, "pinot", datasource)
+	})
+
+	t.Run("returns ErrDatasourceUpdatesDisabled when the API has datasource updates switched off", func(t *testing.T) {
+		svr := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"error":"app datasource updates are disabled"}`))
+		}))
+		defer svr.Close()
+
+		c, err := frontendo11yapi.NewClient("", "grafana-dev.com", "some token", svr.Client(), "some-user-agent", defaultHeaders)
+		require.NoError(t, err)
+		_, err = c.UpdateAppDatasource(context.Background(), svr.URL, 1, 2, "pinot")
+
+		assert.Error(t, err)
+		assert.ErrorIs(t, err, frontendo11yapi.ErrDatasourceUpdatesDisabled)
+	})
+
+	t.Run("returns ErrNotFound when the API responds 404", func(t *testing.T) {
+		svr := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"error":"app not found"}`))
+		}))
+		defer svr.Close()
+
+		c, err := frontendo11yapi.NewClient("", "grafana-dev.com", "some token", svr.Client(), "some-user-agent", defaultHeaders)
+		require.NoError(t, err)
+		_, err = c.UpdateAppDatasource(context.Background(), svr.URL, 1, 2, "pinot")
+
+		assert.ErrorIs(t, err, frontendo11yapi.ErrNotFound)
+	})
+
+	t.Run("returns ErrUnauthorized when the API responds 401", func(t *testing.T) {
+		svr := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusUnauthorized)
+		}))
+		defer svr.Close()
+
+		c, err := frontendo11yapi.NewClient("", "grafana-dev.com", "some token", svr.Client(), "some-user-agent", defaultHeaders)
+		require.NoError(t, err)
+		_, err = c.UpdateAppDatasource(context.Background(), svr.URL, 1, 2, "pinot")
+
+		assert.ErrorIs(t, err, frontendo11yapi.ErrUnauthorized)
+	})
+}
+
+func TestClient_APIErrorMessage(t *testing.T) {
+	svr := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte(`{"error":"datasource must be either loki or pinot"}`))
+	}))
+	defer svr.Close()
+
+	c, err := frontendo11yapi.NewClient("", "grafana-dev.com", "some token", svr.Client(), "some-user-agent", map[string]string{})
+	require.NoError(t, err)
+	_, err = c.UpdateAppDatasource(context.Background(), svr.URL, 1, 2, "clickhouse")
+
+	assert.Equal(t, `failed to update faro app datasource id=2: status: 400: datasource must be either loki or pinot`, err.Error())
+	assert.NotErrorIs(t, err, frontendo11yapi.ErrDatasourceUpdatesDisabled)
 }

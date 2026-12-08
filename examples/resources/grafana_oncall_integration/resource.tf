@@ -65,3 +65,12 @@ resource "grafana_oncall_integration" "test-acc-integration" {
   labels         = [data.grafana_oncall_label.test-label]
   dynamic_labels = [data.grafana_oncall_label.test-dynamic-label]
 }
+
+# Unacknowledge alert groups 30 minutes after a user acknowledges them, so escalation starts again.
+resource "grafana_oncall_integration" "integration_with_acknowledge_timeout" {
+  provider            = grafana.oncall
+  name                = "integration_with_acknowledge_timeout"
+  type                = "webhook"
+  acknowledge_timeout = 1800 # seconds, 60-86400
+  default_route {}
+}
