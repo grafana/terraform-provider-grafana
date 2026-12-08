@@ -49,6 +49,10 @@ resource "grafana_frontend_o11y_app" "test-app" {
 - `settings` (Map of String) The key-value settings of the Frontend Observability app. Available Settings: `{combineLabData=(0|1),geolocation.enabled=(0|1),geolocation.level=0-4,geolocation.country_denylist=<comma-separated-list-of-country-codes>,page_id_parsing.enabled=(0|1)}`. When `page_id_parsing.enabled` is unset or `1`, page IDs are inferred from the URL path and clustered (for example `/users/42/edit` becomes `/users/*/edit`); set it to `0` to keep the raw path for every page.
 - `stack_id` (Number) The Stack ID of the Grafana Cloud instance. Part of the Terraform Resource ID.
 
+### Optional
+
+- `datasource` (String) The backend the Frontend Observability App's telemetry is queried from. One of `loki` or `pinot`. Defaults to the value stored by the API (`loki` for new apps). Changing this value uses a dedicated API endpoint, which may not yet be enabled in every region.
+
 ### Read-Only
 
 - `collector_endpoint` (String) The collector URL Grafana Cloud Frontend Observability. Use this endpoint to send your Telemetry.

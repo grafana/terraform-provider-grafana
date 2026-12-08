@@ -82,6 +82,10 @@ func (r *datasourceFrontendO11yApp) Schema(ctx context.Context, req datasource.S
 				ElementType: types.StringType,
 				Computed:    true,
 			},
+			"datasource": schema.StringAttribute{
+				Description: "The backend the Frontend Observability App's telemetry is queried from (`loki` or `pinot`).",
+				Computed:    true,
+			},
 		},
 	}
 }
