@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"sync/atomic"
 	"testing"
 
 	sdk "github.com/grafana/grafana-app-sdk/resource"
@@ -58,6 +59,67 @@ func TestUnitFolderOwnerPatch(t *testing.T) {
 	}
 	_, err := folderOwnerPatch(&metav1.ObjectMeta{OwnerReferences: []metav1.OwnerReference{team, other, old}}, "blue", false)
 	require.ErrorContains(t, err, "multiple IAM Team")
+}
+
+func TestUnitFolderOwnerValidatesBeforePatch(t *testing.T) {
+	for _, tc := range []struct {
+		name, teamUID             string
+		forbidden, skip           bool
+		wantSearches, wantPatches int32
+	}{
+		{"match on second page", "blue", false, false, 2, 1},
+		{"same UID in other org", "other-org", false, false, 2, 0},
+		{"numeric team ID is not a UID", "23", false, false, 2, 0},
+		{"permission denied", "blue", true, false, 1, 0},
+		{"explicit opt-out", "blue", true, true, 0, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var searches, patches atomic.Int32
+			mux := http.NewServeMux()
+			mux.HandleFunc("GET /bootdata", func(w http.ResponseWriter, _ *http.Request) {
+				fmt.Fprint(w, `{"settings":{"namespace":"default"}}`)
+			})
+			mux.HandleFunc("GET /api/teams/search", func(w http.ResponseWriter, r *http.Request) {
+				searches.Add(1)
+				w.Header().Set("Content-Type", "application/json")
+				if tc.forbidden || r.Header.Get("X-Grafana-Org-Id") != "2" {
+					w.WriteHeader(http.StatusForbidden)
+					fmt.Fprint(w, `{}`)
+					return
+				}
+				switch r.URL.Query().Get("page") {
+				case "1":
+					fmt.Fprint(w, `{"totalCount":2,"teams":[{"id":22,"orgId":1,"uid":"other-org"}]}`)
+				case "2":
+					fmt.Fprint(w, `{"totalCount":2,"teams":[{"id":23,"orgId":2,"uid":"blue"}]}`)
+				default:
+					w.WriteHeader(http.StatusBadRequest)
+				}
+			})
+			mux.HandleFunc("/apis/folder.grafana.app/v1beta1/namespaces/org-2/folders/f", func(w http.ResponseWriter, r *http.Request) {
+				owner := "previous"
+				if r.Method == http.MethodPatch {
+					patches.Add(1)
+					owner = tc.teamUID
+				}
+				w.Header().Set("Content-Type", "application/json")
+				fmt.Fprintf(w, `{"apiVersion":"folder.grafana.app/v1beta1","kind":"Folder","metadata":{"resourceVersion":"1","ownerReferences":[{"apiVersion":"iam.grafana.app/v0alpha1","kind":"Team","name":%q,"uid":%q}]}}`, owner, owner)
+			})
+			srv := httptest.NewServer(mux)
+			defer srv.Close()
+			u, err := url.Parse(srv.URL)
+			require.NoError(t, err)
+			c := &common.Client{GrafanaAPIURLParsed: u, GrafanaHTTPClient: srv.Client(), GrafanaOrgID: 1, CanOverrideOrg: true}
+			c.GrafanaAppPlatformAPI = appclient.New(rest.Config{Host: srv.URL, APIPath: "/apis"}, c)
+			r := folderOwnerResource{basePluginFrameworkResource{client: testGrafanaClient(t, srv.URL), commonClient: c, config: &goapi.TransportConfig{OrgID: 1}}}
+			data := folderOwnerModel{FolderUID: types.StringValue("f"), OrgID: types.StringValue("2"), TeamUID: types.StringValue(tc.teamUID), SkipTeamValidation: types.BoolValue(tc.skip)}
+			var diags diag.Diagnostics
+			r.reconcile(t.Context(), &data, false, &diags)
+			require.Equal(t, tc.wantPatches == 0, diags.HasError(), "%v", diags)
+			require.Equal(t, tc.wantSearches, searches.Load())
+			require.Equal(t, tc.wantPatches, patches.Load())
+		})
+	}
 }
 
 func TestUnitFolderOwnerOrgScope(t *testing.T) {

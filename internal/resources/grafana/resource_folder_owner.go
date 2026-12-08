@@ -8,6 +8,7 @@ import (
 
 	"github.com/grafana/authlib/claims"
 	sdk "github.com/grafana/grafana-app-sdk/resource"
+	"github.com/grafana/grafana-openapi-client-go/client/teams"
 	"github.com/grafana/terraform-provider-grafana/v4/internal/common"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
@@ -39,10 +40,11 @@ func makeResourceFolderOwner() *common.Resource {
 type folderOwnerResource struct{ basePluginFrameworkResource }
 
 type folderOwnerModel struct {
-	ID        types.String `tfsdk:"id"`
-	FolderUID types.String `tfsdk:"folder_uid"`
-	OrgID     types.String `tfsdk:"org_id"`
-	TeamUID   types.String `tfsdk:"team_uid"`
+	ID                 types.String `tfsdk:"id"`
+	FolderUID          types.String `tfsdk:"folder_uid"`
+	OrgID              types.String `tfsdk:"org_id"`
+	TeamUID            types.String `tfsdk:"team_uid"`
+	SkipTeamValidation types.Bool   `tfsdk:"skip_team_validation"`
 }
 
 func (*folderOwnerResource) Metadata(_ context.Context, _ resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -61,9 +63,13 @@ func (*folderOwnerResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 				Validators:    []validator.String{stringvalidator.RegexMatches(common.UIDRegexp, "must be a folder UID")},
 				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
 			},
+			"skip_team_validation": schema.BoolAttribute{
+				Optional:            true,
+				MarkdownDescription: "Skip the team existence check before writing ownership. Defaults to `false`. Use only when the credential cannot read teams and you have independently verified the UID; Grafana can store an owner reference to a nonexistent team.",
+			},
 			"team_uid": schema.StringAttribute{
 				Required:            true,
-				MarkdownDescription: "UID of an existing team in the folder's organization (use `grafana_team.security.team_uid`, not `.id`). Apply verifies the stored owner reference, not the team's existence, so credentials do not need team-read permission.",
+				MarkdownDescription: "UID of an existing team in the folder's organization (use `grafana_team.security.team_uid`, not `.id` or `.team_id`). Before attaching or changing the owner, the provider checks that it can read a team with this UID.",
 				Validators:          []validator.String{stringvalidator.RegexMatches(common.UIDRegexp, "must be a team UID, not an org-qualified Terraform resource ID")},
 			},
 		},
@@ -211,6 +217,12 @@ func (r *folderOwnerResource) reconcile(ctx context.Context, data *folderOwnerMo
 	if len(patch.Operations) == 0 {
 		return
 	}
+	if !detach && !data.SkipTeamValidation.ValueBool() {
+		if err := r.verifyOwnerTeam(ctx, data, id.Namespace); err != nil {
+			diags.AddAttributeError(path.Root("team_uid"), "Cannot verify folder owner team", err.Error())
+			return
+		}
+	}
 	updated, err := cli.Patch(ctx, id, patch, sdk.PatchOptions{})
 	if detach && apierrors.IsNotFound(err) {
 		return
@@ -227,6 +239,39 @@ func (r *folderOwnerResource) reconcile(ctx context.Context, data *folderOwnerMo
 	}
 	if (detach && i >= 0) || (!detach && (i < 0 || storedTeamUID(updated.GetOwnerReferences()[i]) != data.TeamUID.ValueString())) {
 		diags.AddError("Folder owner was not updated", fmt.Sprintf("Folder %q did not return the requested owner change. Check that the instance supports team-owned folders.", id.Name))
+	}
+}
+
+// Older Grafana versions with team folders do not necessarily serve the IAM Team
+// endpoint. Their /api/teams/{id} also takes a numeric ID, not a UID. Search the
+// effective folder org and compare UIDs exactly, never team IDs or display names.
+func (r *folderOwnerResource) verifyOwnerTeam(ctx context.Context, data *folderOwnerModel, namespace string) error {
+	client, _, err := r.clientFromNewOrgResource(data.OrgID.ValueString())
+	if err != nil {
+		return err
+	}
+	want := data.TeamUID.ValueString()
+	var seen int64
+	for page := int64(1); ; page++ {
+		params := teams.NewSearchTeamsParams().WithContext(ctx).WithPage(&page)
+		resp, err := client.Teams.SearchTeams(params)
+		if err != nil {
+			return fmt.Errorf("could not read teams in namespace %q; ownership was not changed: %w", namespace, err)
+		}
+		for _, team := range resp.Payload.Teams {
+			if team == nil || team.UID == nil || *team.UID != want {
+				continue
+			}
+			// Cloud credentials are stack-scoped. On self-hosted Grafana,
+			// verify the returned org matches the folder namespace as well.
+			if strings.HasPrefix(namespace, "stacks-") || (team.OrgID != nil && claims.OrgNamespaceFormatter(*team.OrgID) == namespace) {
+				return nil
+			}
+		}
+		seen += int64(len(resp.Payload.Teams))
+		if len(resp.Payload.Teams) == 0 || seen >= resp.Payload.TotalCount {
+			return fmt.Errorf("no visible team with UID %q in namespace %q; ownership was not changed. Check the team UID and team-read permissions", want, namespace)
+		}
 	}
 }
 

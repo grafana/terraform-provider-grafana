@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -43,30 +44,37 @@ resource "grafana_folder_owner" "security" {
 	ns, diags := client.AppPlatformNamespace(ctx)
 	require.False(t, diags.HasError(), "%v", diags)
 	folderPath := fmt.Sprintf("/apis/folder.grafana.app/v1beta1/namespaces/%s/folders/%s", ns, uid)
+	checkStoredOwner := func(want string) error {
+		body, err := client.GrafanaGet(ctx, folderPath)
+		if err != nil {
+			return err
+		}
+		var folder struct {
+			Metadata metav1.ObjectMeta `json:"metadata"`
+		}
+		if err := json.Unmarshal(body, &folder); err != nil {
+			return err
+		}
+		refs := folder.Metadata.OwnerReferences
+		if want == "" {
+			if len(refs) != 0 {
+				return fmt.Errorf("owner not detached: %+v", refs)
+			}
+			return nil // GET also proves the folder still exists
+		}
+		if len(refs) != 1 || refs[0].APIVersion != "iam.grafana.app/v0alpha1" || refs[0].Kind != "Team" || refs[0].Name != want || string(refs[0].UID) != want {
+			return fmt.Errorf("expected team %s, got %+v", want, refs)
+		}
+		return nil
+	}
+	var checkedUID string
 	checkOwner := func(team string) resource.TestCheckFunc {
 		return func(s *terraform.State) error {
-			body, err := client.GrafanaGet(ctx, folderPath)
-			if err != nil {
-				return err
+			checkedUID = ""
+			if team != "" {
+				checkedUID = s.RootModule().Resources["grafana_team."+team].Primary.Attributes["team_uid"]
 			}
-			var folder struct {
-				Metadata metav1.ObjectMeta `json:"metadata"`
-			}
-			if err := json.Unmarshal(body, &folder); err != nil {
-				return err
-			}
-			refs := folder.Metadata.OwnerReferences
-			if team == "" {
-				if len(refs) != 0 {
-					return fmt.Errorf("owner not detached: %+v", refs)
-				}
-				return nil // GET also proves the folder still exists
-			}
-			want := s.RootModule().Resources["grafana_team."+team].Primary.Attributes["team_uid"]
-			if len(refs) != 1 || refs[0].APIVersion != "iam.grafana.app/v0alpha1" || refs[0].Kind != "Team" || refs[0].Name != want || string(refs[0].UID) != want {
-				return fmt.Errorf("expected team %s, got %+v", want, refs)
-			}
-			return nil
+			return checkStoredOwner(checkedUID)
 		}
 	}
 	patchFolder := func(patch string) func() {
@@ -85,6 +93,15 @@ resource "grafana_folder_owner" "security" {
 		Steps: []resource.TestStep{
 			{Config: config("blue"), Check: checkOwner("blue")},
 			{ResourceName: owner, ImportState: true, ImportStateVerify: true},
+			{
+				Config:      strings.Replace(config("blue"), "grafana_team.blue.team_uid", fmt.Sprintf("%q", uid+"-missing"), 1),
+				ExpectError: regexp.MustCompile("no visible team with UID"),
+			},
+			// Check the actual folder after the failed apply, before Terraform can repair it.
+			{Config: config("blue"), PlanOnly: true, PreConfig: func() {
+				require.NotEmpty(t, checkedUID)
+				require.NoError(t, checkStoredOwner(checkedUID))
+			}},
 			// A legacy folder title update must not discard the ownership metadata.
 			{Config: strings.Replace(config("blue"), "title = \""+uid+"\"", "title = \""+uid+" renamed\"", 1), Check: checkOwner("blue")},
 			{Config: config("red"), Check: checkOwner("red")},

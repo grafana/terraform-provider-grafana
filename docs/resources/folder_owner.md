@@ -34,11 +34,12 @@ resource "grafana_folder_owner" "security" {
 ### Required
 
 - `folder_uid` (String) UID of the folder to manage.
-- `team_uid` (String) UID of an existing team in the folder's organization (use `grafana_team.security.team_uid`, not `.id`). Apply verifies the stored owner reference, not the team's existence, so credentials do not need team-read permission.
+- `team_uid` (String) UID of an existing team in the folder's organization (use `grafana_team.security.team_uid`, not `.id` or `.team_id`). Before attaching or changing the owner, the provider checks that it can read a team with this UID.
 
 ### Optional
 
 - `org_id` (String) The Organization ID. If not set, the default organization is used for basic authentication, or the one that owns your service account for token authentication.
+- `skip_team_validation` (Boolean) Skip the team existence check before writing ownership. Defaults to `false`. Use only when the credential cannot read teams and you have independently verified the UID; Grafana can store an owner reference to a nonexistent team.
 
 ### Read-Only
 
