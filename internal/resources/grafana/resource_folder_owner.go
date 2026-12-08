@@ -8,6 +8,7 @@ import (
 
 	"github.com/grafana/authlib/claims"
 	sdk "github.com/grafana/grafana-app-sdk/resource"
+	"github.com/grafana/grafana-openapi-client-go/client/signed_in_user"
 	"github.com/grafana/grafana-openapi-client-go/client/teams"
 	"github.com/grafana/terraform-provider-grafana/v5/internal/common"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
@@ -39,6 +40,14 @@ func makeResourceFolderOwner() *common.Resource {
 
 type folderOwnerResource struct{ basePluginFrameworkResource }
 
+type folderOwnerOperation int
+
+const (
+	ownerCreate folderOwnerOperation = iota
+	ownerUpdate
+	ownerDelete
+)
+
 type folderOwnerModel struct {
 	ID        types.String `tfsdk:"id"`
 	FolderUID types.String `tfsdk:"folder_uid"`
@@ -52,7 +61,9 @@ func (*folderOwnerResource) Metadata(_ context.Context, _ resource.MetadataReque
 
 func (*folderOwnerResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Manages the owning team of an existing Grafana folder, not its permissions or team membership. Requires the `folder.grafana.app/v1beta1` API with support for team owner references. The folder and team must belong to the same organization or Cloud stack. For a non-default self-hosted organization, set `org_id` to the folder's `org_id`. Configure only one owner resource per folder. Destroying this resource detaches the team; it does not delete the folder or team.",
+		MarkdownDescription: "Manages the owning team of an existing Grafana folder, not its permissions or team membership. Requires the `folder.grafana.app/v1beta1` API and folder storage that persists owner references (legacy storage does not).\n\n" +
+			"The folder and team must belong to the same organization or Cloud stack. On self-hosted Grafana, service accounts use their own organization. With basic auth, set `org_id` to the folder's `org_id` when managing a non-default organization.\n\n" +
+			"Configure only one owner resource per folder. Import an existing attachment instead of creating a second one. Reassign the team in place; do not use `create_before_destroy` to replace an attachment on the same folder. Destroying this resource detaches the team; it does not delete the folder or team.",
 		Attributes: map[string]schema.Attribute{
 			"id":     schema.StringAttribute{Computed: true, Description: "The org-qualified folder UID."},
 			"org_id": pluginFrameworkOrgIDAttribute(),
@@ -89,20 +100,20 @@ func (r *folderOwnerResource) ImportState(ctx context.Context, req resource.Impo
 }
 
 func (r *folderOwnerResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
-	r.apply(ctx, req.Plan, &resp.State, &resp.Diagnostics)
+	r.apply(ctx, req.Plan, &resp.State, &resp.Diagnostics, ownerCreate)
 }
 
 func (r *folderOwnerResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	r.apply(ctx, req.Plan, &resp.State, &resp.Diagnostics)
+	r.apply(ctx, req.Plan, &resp.State, &resp.Diagnostics, ownerUpdate)
 }
 
-func (r *folderOwnerResource) apply(ctx context.Context, plan tfsdk.Plan, state *tfsdk.State, diags *diag.Diagnostics) {
+func (r *folderOwnerResource) apply(ctx context.Context, plan tfsdk.Plan, state *tfsdk.State, diags *diag.Diagnostics, op folderOwnerOperation) {
 	var data folderOwnerModel
 	diags.Append(plan.Get(ctx, &data)...)
 	if diags.HasError() {
 		return
 	}
-	r.reconcile(ctx, &data, false, diags)
+	r.reconcile(ctx, &data, op, diags)
 	if diags.HasError() {
 		return
 	}
@@ -113,7 +124,7 @@ func (r *folderOwnerResource) Delete(ctx context.Context, req resource.DeleteReq
 	var data folderOwnerModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &data)...)
 	if !resp.Diagnostics.HasError() {
-		r.reconcile(ctx, &data, true, &resp.Diagnostics)
+		r.reconcile(ctx, &data, ownerDelete, &resp.Diagnostics)
 	}
 }
 
@@ -123,6 +134,21 @@ func (r *folderOwnerResource) folderClient(ctx context.Context, data *folderOwne
 	id := sdk.Identifier{Namespace: ns, Name: data.FolderUID.ValueString()}
 	if diags.HasError() {
 		return nil, id
+	}
+	if r.config.APIKey != "" && !strings.HasPrefix(ns, "stacks-") {
+		// The legacy token client has no automatic X-Grafana-Org-Id header.
+		// Ask for the token's actual org, not the provider schema's default (1).
+		user, err := r.client.SignedInUser.GetSignedInUserWithParams(signed_in_user.NewGetSignedInUserParams().WithContext(ctx))
+		if err != nil {
+			diags.AddError("Cannot determine folder owner namespace", fmt.Sprintf("Reading the service account's organization from /api/user: %s", err))
+			return nil, id
+		}
+		if user.Payload == nil || user.Payload.OrgID <= 0 {
+			diags.AddError("Cannot determine folder owner namespace", "/api/user did not return a valid organization ID for the service account.")
+			return nil, id
+		}
+		ns = claims.OrgNamespaceFormatter(user.Payload.OrgID)
+		id.Namespace = ns
 	}
 	// Match grafana_folder and grafana_team: the legacy client's effective org
 	// defaults to 1 for basic auth and 0 for an org-scoped token. It is not
@@ -191,7 +217,8 @@ func (r *folderOwnerResource) Read(ctx context.Context, req resource.ReadRequest
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 }
 
-func (r *folderOwnerResource) reconcile(ctx context.Context, data *folderOwnerModel, detach bool, diags *diag.Diagnostics) {
+func (r *folderOwnerResource) reconcile(ctx context.Context, data *folderOwnerModel, op folderOwnerOperation, diags *diag.Diagnostics) {
+	detach := op == ownerDelete
 	cli, id := r.folderClient(ctx, data, diags)
 	if diags.HasError() {
 		return
@@ -204,7 +231,7 @@ func (r *folderOwnerResource) reconcile(ctx context.Context, data *folderOwnerMo
 		diags.AddError("Failed to read folder for owner update", err.Error())
 		return
 	}
-	patch, err := folderOwnerPatch(folder, data.TeamUID.ValueString(), detach)
+	patch, err := folderOwnerPatch(folder, data.TeamUID.ValueString(), op)
 	if err != nil {
 		diags.AddError("Failed to update folder owner", err.Error())
 		return
@@ -292,36 +319,39 @@ func storedTeamUID(ref metav1.OwnerReference) string {
 	return ref.Name
 }
 
-func folderOwnerPatch(folder metav1.Object, teamUID string, detach bool) (sdk.PatchRequest, error) {
+func folderOwnerPatch(folder metav1.Object, teamUID string, op folderOwnerOperation) (sdk.PatchRequest, error) {
 	refs := folder.GetOwnerReferences()
 	i, err := teamOwnerIndex(refs)
 	if err != nil {
 		return sdk.PatchRequest{}, err
 	}
+	if op == ownerCreate && i >= 0 {
+		return sdk.PatchRequest{}, fmt.Errorf("folder %q already has a team owner. Import the attachment to manage it, or use destroy-before-create when forcing replacement on the same folder", folder.GetName())
+	}
 	const path = "/metadata/ownerReferences"
-	var op sdk.PatchOperation
+	var change sdk.PatchOperation
 	switch {
-	case detach:
+	case op == ownerDelete:
 		if i < 0 || storedTeamUID(refs[i]) != teamUID {
 			return sdk.PatchRequest{}, nil
 		}
-		op = sdk.PatchOperation{Operation: sdk.PatchOpRemove, Path: fmt.Sprintf("%s/%d", path, i)}
+		change = sdk.PatchOperation{Operation: sdk.PatchOpRemove, Path: fmt.Sprintf("%s/%d", path, i)}
 	case i >= 0:
 		if storedTeamUID(refs[i]) == teamUID {
 			return sdk.PatchRequest{}, nil
 		}
 		ref := refs[i] // preserve controller and blockOwnerDeletion flags
 		ref.Name, ref.UID = teamUID, ktypes.UID(teamUID)
-		op = sdk.PatchOperation{Operation: sdk.PatchOpReplace, Path: fmt.Sprintf("%s/%d", path, i), Value: ref}
+		change = sdk.PatchOperation{Operation: sdk.PatchOpReplace, Path: fmt.Sprintf("%s/%d", path, i), Value: ref}
 	default:
 		ref := metav1.OwnerReference{APIVersion: teamOwnerAPIVersion, Kind: "Team", Name: teamUID, UID: ktypes.UID(teamUID)}
 		if len(refs) == 0 {
-			op = sdk.PatchOperation{Operation: sdk.PatchOpAdd, Path: path, Value: []metav1.OwnerReference{ref}}
+			change = sdk.PatchOperation{Operation: sdk.PatchOpAdd, Path: path, Value: []metav1.OwnerReference{ref}}
 		} else {
-			op = sdk.PatchOperation{Operation: sdk.PatchOpAdd, Path: path + "/-", Value: ref}
+			change = sdk.PatchOperation{Operation: sdk.PatchOpAdd, Path: path + "/-", Value: ref}
 		}
 	}
 	return sdk.PatchRequest{Operations: []sdk.PatchOperation{
-		{Operation: sdk.PatchOpTest, Path: "/metadata/resourceVersion", Value: folder.GetResourceVersion()}, op,
+		{Operation: sdk.PatchOpTest, Path: "/metadata/resourceVersion", Value: folder.GetResourceVersion()}, change,
 	}}, nil
 }

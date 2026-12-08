@@ -33,22 +33,22 @@ func TestUnitFolderOwnerPatch(t *testing.T) {
 	other := metav1.OwnerReference{Kind: "Team", APIVersion: "other.example/v1", Name: "external"}
 	const path = "/metadata/ownerReferences"
 	for _, tc := range []struct {
-		name   string
-		refs   []metav1.OwnerReference
-		detach bool
-		want   *sdk.PatchOperation
+		name string
+		refs []metav1.OwnerReference
+		op   folderOwnerOperation
+		want *sdk.PatchOperation
 	}{
-		{"first reference", nil, false, &sdk.PatchOperation{Operation: sdk.PatchOpAdd, Path: path, Value: []metav1.OwnerReference{team}}},
-		{"append alongside other group", []metav1.OwnerReference{other}, false, &sdk.PatchOperation{Operation: sdk.PatchOpAdd, Path: path + "/-", Value: team}},
-		{"reassign in place", []metav1.OwnerReference{other, old}, false, &sdk.PatchOperation{Operation: sdk.PatchOpReplace, Path: path + "/1", Value: replacement}},
-		{"detach only managed ref", []metav1.OwnerReference{team, other}, true, &sdk.PatchOperation{Operation: sdk.PatchOpRemove, Path: path + "/0"}},
-		{"repair UID with unchanged name", []metav1.OwnerReference{malformed}, false, &sdk.PatchOperation{Operation: sdk.PatchOpReplace, Path: path + "/0", Value: team}},
-		{"already attached", []metav1.OwnerReference{team}, false, nil},
-		{"already detached", []metav1.OwnerReference{other}, true, nil},
-		{"owner changed since refresh", []metav1.OwnerReference{old}, true, nil},
+		{"first reference", nil, ownerCreate, &sdk.PatchOperation{Operation: sdk.PatchOpAdd, Path: path, Value: []metav1.OwnerReference{team}}},
+		{"append alongside other group", []metav1.OwnerReference{other}, ownerCreate, &sdk.PatchOperation{Operation: sdk.PatchOpAdd, Path: path + "/-", Value: team}},
+		{"reassign in place", []metav1.OwnerReference{other, old}, ownerUpdate, &sdk.PatchOperation{Operation: sdk.PatchOpReplace, Path: path + "/1", Value: replacement}},
+		{"detach only managed ref", []metav1.OwnerReference{team, other}, ownerDelete, &sdk.PatchOperation{Operation: sdk.PatchOpRemove, Path: path + "/0"}},
+		{"repair UID with unchanged name", []metav1.OwnerReference{malformed}, ownerUpdate, &sdk.PatchOperation{Operation: sdk.PatchOpReplace, Path: path + "/0", Value: team}},
+		{"already attached", []metav1.OwnerReference{team}, ownerUpdate, nil},
+		{"already detached", []metav1.OwnerReference{other}, ownerDelete, nil},
+		{"owner changed since refresh", []metav1.OwnerReference{old}, ownerDelete, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			patch, err := folderOwnerPatch(&metav1.ObjectMeta{ResourceVersion: "42", OwnerReferences: tc.refs}, "blue", tc.detach)
+			patch, err := folderOwnerPatch(&metav1.ObjectMeta{ResourceVersion: "42", OwnerReferences: tc.refs}, "blue", tc.op)
 			require.NoError(t, err)
 			if tc.want == nil {
 				require.Empty(t, patch.Operations)
@@ -57,21 +57,22 @@ func TestUnitFolderOwnerPatch(t *testing.T) {
 			require.Equal(t, []sdk.PatchOperation{{Operation: sdk.PatchOpTest, Path: "/metadata/resourceVersion", Value: "42"}, *tc.want}, patch.Operations)
 		})
 	}
-	_, err := folderOwnerPatch(&metav1.ObjectMeta{OwnerReferences: []metav1.OwnerReference{team, other, old}}, "blue", false)
+	_, err := folderOwnerPatch(&metav1.ObjectMeta{OwnerReferences: []metav1.OwnerReference{team, other, old}}, "blue", ownerUpdate)
 	require.ErrorContains(t, err, "multiple IAM Team")
 }
 
 func TestUnitFolderOwnerValidatesBeforePatch(t *testing.T) {
 	for _, tc := range []struct {
 		name, teamUID             string
-		forbidden, detach         bool
+		forbidden                 bool
+		op                        folderOwnerOperation
 		wantSearches, wantPatches int32
 	}{
-		{"match on second page", "blue", false, false, 2, 1},
-		{"same UID in other org", "other-org", false, false, 2, 0},
-		{"numeric team ID is not a UID", "23", false, false, 2, 0},
-		{"permission denied", "blue", true, false, 1, 0},
-		{"detach does not require team access", "previous", true, true, 0, 1},
+		{"match on second page", "blue", false, ownerUpdate, 2, 1},
+		{"same UID in other org", "other-org", false, ownerUpdate, 2, 0},
+		{"numeric team ID is not a UID", "23", false, ownerUpdate, 2, 0},
+		{"permission denied", "blue", true, ownerUpdate, 1, 0},
+		{"detach does not require team access", "previous", true, ownerDelete, 0, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var searches, patches atomic.Int32
@@ -101,7 +102,7 @@ func TestUnitFolderOwnerValidatesBeforePatch(t *testing.T) {
 				owner := "previous"
 				if r.Method == http.MethodPatch {
 					patches.Add(1)
-					if tc.detach {
+					if tc.op == ownerDelete {
 						fmt.Fprint(w, `{"apiVersion":"folder.grafana.app/v1beta1","kind":"Folder","metadata":{}}`)
 						return
 					}
@@ -118,7 +119,7 @@ func TestUnitFolderOwnerValidatesBeforePatch(t *testing.T) {
 			r := folderOwnerResource{basePluginFrameworkResource{client: testGrafanaClient(t, srv.URL), commonClient: c, config: &goapi.TransportConfig{OrgID: 1}}}
 			data := folderOwnerModel{FolderUID: types.StringValue("f"), OrgID: types.StringValue("2"), TeamUID: types.StringValue(tc.teamUID)}
 			var diags diag.Diagnostics
-			r.reconcile(t.Context(), &data, tc.detach, &diags)
+			r.reconcile(t.Context(), &data, tc.op, &diags)
 			require.Equal(t, tc.wantPatches == 0, diags.HasError(), "%v", diags)
 			require.Equal(t, tc.wantSearches, searches.Load())
 			require.Equal(t, tc.wantPatches, patches.Load())
@@ -140,7 +141,16 @@ func TestUnitFolderOwnerOrgScope(t *testing.T) {
 		{"cannot override stack namespace", "stacks-42", false, types.StringValue("2"), "", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+				if req.URL.Path == "/api/user" && !tc.basicAuth && tc.bootNamespace == "org-2" && req.Header.Get("X-Grafana-Org-Id") == "" {
+					w.Header().Set("Content-Type", "application/json")
+					fmt.Fprint(w, `{"orgId":2}`)
+					return
+				}
+				if req.URL.Path != "/bootdata" {
+					http.NotFound(w, req)
+					return
+				}
 				fmt.Fprintf(w, `{"settings":{"namespace":%q}}`, tc.bootNamespace)
 			}))
 			defer srv.Close()
@@ -148,11 +158,13 @@ func TestUnitFolderOwnerOrgScope(t *testing.T) {
 			require.NoError(t, err)
 			c := &common.Client{GrafanaAPIURLParsed: u, GrafanaHTTPClient: srv.Client(), GrafanaOrgID: 2, CanOverrideOrg: tc.basicAuth}
 			c.GrafanaAppPlatformAPI = appclient.New(rest.Config{Host: srv.URL, APIPath: "/apis"}, c)
-			config := &goapi.TransportConfig{}
+			config := &goapi.TransportConfig{APIKey: "token"}
 			if tc.basicAuth {
-				config.OrgID = 1
+				config.APIKey, config.OrgID = "", 1
+			} else {
+				c.GrafanaOrgID = 1 // provider default, not the token's organization
 			}
-			r := folderOwnerResource{basePluginFrameworkResource{commonClient: c, config: config}}
+			r := folderOwnerResource{basePluginFrameworkResource{commonClient: c, config: config, client: testGrafanaClient(t, srv.URL)}}
 			data := folderOwnerModel{FolderUID: types.StringValue("f"), OrgID: tc.org}
 			var diags diag.Diagnostics
 			_, id := r.folderClient(t.Context(), &data, &diags)

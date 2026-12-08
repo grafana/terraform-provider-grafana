@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/grafana/authlib/claims"
 	"github.com/grafana/terraform-provider-grafana/v5/internal/common"
 	"github.com/grafana/terraform-provider-grafana/v5/internal/testutils"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/acctest"
@@ -19,7 +20,7 @@ import (
 )
 
 func TestAccFolderOwner(t *testing.T) {
-	testutils.CheckOSSTestsEnabled(t, ">=12.2.0")
+	testutils.CheckFolderOwnerTestsEnabled(t)
 
 	const owner = "grafana_folder_owner.security"
 	uid := "tf-folder-owner-" + acctest.RandString(10)
@@ -110,7 +111,49 @@ resource "grafana_folder_owner" "security" {
 			// Keep the configured name but change the UID used by the folder header.
 			{Config: config("red"), PlanOnly: true, ExpectNonEmptyPlan: true, PreConfig: patchFolder(`[{"op":"replace","path":"/metadata/ownerReferences/0/uid","value":"different-team"}]`)},
 			{Config: config("red"), Check: checkOwner("red")},
-			{Config: base, Check: checkOwner("")},
+			{
+				Config: strings.Replace(config("red"), "  folder_uid", "  lifecycle { create_before_destroy = true }\n  folder_uid", 1),
+				Taint:  []string{owner}, ExpectError: regexp.MustCompile("already has a team owner"),
+			},
+			{Config: base, PreConfig: func() { require.NoError(t, checkStoredOwner(checkedUID)) }, Check: checkOwner("")},
+		},
+	})
+}
+
+func TestAccFolderOwner_nonDefaultOrgToken(t *testing.T) {
+	testutils.CheckFolderOwnerTestsEnabled(t)
+	t.Setenv("GRAFANA_ORG_ID", "") // exercise the provider default, not an explicit override
+	org := orgScopedTest(t)
+	name := "tf-folder-owner-" + acctest.RandString(10)
+	config := fmt.Sprintf(`
+resource "grafana_folder" "other" { title = %[1]q }
+resource "grafana_team" "other" { name = %[1]q }
+resource "grafana_folder_owner" "other" {
+  folder_uid = grafana_folder.other.uid
+  team_uid = grafana_team.other.team_uid
+}`, name)
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{Config: config, Check: func(s *terraform.State) error {
+				attrs := s.RootModule().Resources["grafana_folder_owner.other"].Primary.Attributes
+				p := fmt.Sprintf("/apis/folder.grafana.app/v1beta1/namespaces/%s/folders/%s", claims.OrgNamespaceFormatter(org), attrs["folder_uid"])
+				body, err := testutils.Provider.Meta().(*common.Client).GrafanaGet(t.Context(), p)
+				if err != nil {
+					return err
+				}
+				var folder struct {
+					Metadata metav1.ObjectMeta `json:"metadata"`
+				}
+				if err := json.Unmarshal(body, &folder); err != nil {
+					return err
+				}
+				if refs := folder.Metadata.OwnerReferences; len(refs) != 1 || string(refs[0].UID) != attrs["team_uid"] {
+					return fmt.Errorf("unexpected owners in org %d: %+v", org, refs)
+				}
+				return nil
+			}},
+			{ResourceName: "grafana_folder_owner.other", ImportState: true, ImportStateVerify: true},
 		},
 	})
 }

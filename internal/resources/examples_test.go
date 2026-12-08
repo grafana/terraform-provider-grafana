@@ -69,7 +69,7 @@ func TestAccExamples(t *testing.T) { //nolint:gocyclo
 			testCheck: func(t *testing.T, filename string) {
 				switch {
 				case strings.Contains(filename, "grafana_folder_owner"):
-					testutils.CheckOSSTestsEnabled(t, ">=12.2.0") // Team folders use folder.grafana.app/v1beta1; 11.x only serves v0alpha1.
+					testutils.CheckFolderOwnerTestsEnabled(t)
 				case strings.Contains(filename, "sso_settings"):
 					t.Skip() // TODO: Fix the tests to run on local instances
 				case strings.Contains(filename, "grafana_playlist"):
