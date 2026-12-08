@@ -14,7 +14,7 @@ require (
 	github.com/grafana/amixr-api-go-client v0.0.37
 	github.com/grafana/authlib/claims v0.0.0-20250120084028-e3328c576437
 	github.com/grafana/authlib/types v0.0.0-20261123164828-55facb65d32c
-	github.com/grafana/fleet-management-api v1.2.0
+	github.com/grafana/fleet-management-api v1.4.0
 	github.com/grafana/grafana-app-sdk v0.64.0
 	github.com/grafana/grafana-asserts-public-clients/go/gcom v0.0.0-20260203142553-433280da6996
 	github.com/grafana/grafana-com-public-clients/go/gcom v0.0.0-20260622091431-7fe3d665bcc0
