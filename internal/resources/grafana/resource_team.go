@@ -151,15 +151,15 @@ func removeMembersFromAdmins(members, admins []string) (filteredAdmins, demoted 
 	return filteredAdmins, demoted
 }
 
-type teamPrivateGetter interface {
+type privateStateGetter interface {
 	GetKey(context.Context, string) ([]byte, diag.Diagnostics)
 }
 
-type teamPrivateSetter interface {
+type privateStateSetter interface {
 	SetKey(context.Context, string, []byte) diag.Diagnostics
 }
 
-func teamAdminsConfiguredFromPrivate(ctx context.Context, private teamPrivateGetter) (bool, diag.Diagnostics) {
+func teamAdminsConfiguredFromPrivate(ctx context.Context, private privateStateGetter) (bool, diag.Diagnostics) {
 	if private == nil {
 		return false, nil
 	}
@@ -175,7 +175,7 @@ func teamAdminsConfiguredFromPrivate(ctx context.Context, private teamPrivateGet
 	return configured, diags
 }
 
-func setTeamAdminsConfiguredPrivate(ctx context.Context, private teamPrivateSetter, configured bool) diag.Diagnostics {
+func setTeamAdminsConfiguredPrivate(ctx context.Context, private privateStateSetter, configured bool) diag.Diagnostics {
 	if private == nil {
 		return nil
 	}

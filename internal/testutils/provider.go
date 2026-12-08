@@ -140,6 +140,14 @@ func CheckOSSTestsEnabled(t *testing.T, semverConstraintOptional ...string) {
 	checkSemverConstraint(t, semverConstraintOptional...)
 }
 
+// CheckFolderOwnerTestsEnabled selects OSS CI configurations with a folder
+// backend that persists ownerReferences. The v1beta1 route alone is not enough:
+// Grafana 12.2 with legacy storage accepts the patch but discards the metadata.
+func CheckFolderOwnerTestsEnabled(t *testing.T) {
+	t.Helper()
+	CheckOSSTestsEnabled(t, ">=12.4.0")
+}
+
 // CheckCloudTestsEnabled checks if the cloud tests are enabled. This should be the first line of any test that tests Cloud API features
 func CheckCloudAPITestsEnabled(t *testing.T) {
 	t.Helper()

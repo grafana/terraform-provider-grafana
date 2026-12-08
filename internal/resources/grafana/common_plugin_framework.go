@@ -158,7 +158,7 @@ func (r *basePluginFrameworkResource) clientFromNewOrgResource(orgIDStr string) 
 // 	return client, nil
 // }
 
-func pluginFrameworkOrgIDAttribute() frameworkSchema.Attribute {
+func pluginFrameworkOrgIDAttribute() frameworkSchema.StringAttribute {
 	return frameworkSchema.StringAttribute{
 		Optional:    true,
 		Computed:    true,
