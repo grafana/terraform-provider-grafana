@@ -126,9 +126,14 @@ func TestAccFolderOwner_nonDefaultOrgToken(t *testing.T) {
 	org := orgScopedTest(t)
 	name := "tf-folder-owner-" + acctest.RandString(10)
 	config := fmt.Sprintf(`
-resource "grafana_folder" "other" { title = %[1]q }
+resource "grafana_folder" "other" {
+  title = %[1]q
+  uid   = %[1]q
+}
 resource "grafana_team" "other" { name = %[1]q }
 resource "grafana_folder_owner" "other" {
+  lifecycle { create_before_destroy = true }
+  org_id = grafana_folder.other.org_id
   folder_uid = grafana_folder.other.uid
   team_uid = grafana_team.other.team_uid
 }`, name)
@@ -153,7 +158,11 @@ resource "grafana_folder_owner" "other" {
 				}
 				return nil
 			}},
-			{ResourceName: "grafana_folder_owner.other", ImportState: true, ImportStateVerify: true},
+			{ResourceName: "grafana_folder_owner.other", ImportState: true, ImportStateId: fmt.Sprintf("%d:%s", org, name), ImportStateVerify: true},
+			{Config: config, PlanOnly: true},
+			// Changing between the token's actual org and its zero alias must not replace the attachment.
+			{Config: strings.Replace(config, "= grafana_folder.other.org_id", fmt.Sprintf(`= "%d"`, org), 1)},
+			{Config: config},
 		},
 	})
 }

@@ -30,7 +30,7 @@ func TestUnitFolderOwnerPatch(t *testing.T) {
 	old.Name, old.UID, old.Controller = "red", "red", &controller
 	replacement := team
 	replacement.Controller = &controller
-	other := metav1.OwnerReference{Kind: "Team", APIVersion: "other.example/v1", Name: "external"}
+	other := metav1.OwnerReference{Kind: "Controller", APIVersion: "other.example/v1", Name: "external"}
 	const path = "/metadata/ownerReferences"
 	for _, tc := range []struct {
 		name string
@@ -59,6 +59,12 @@ func TestUnitFolderOwnerPatch(t *testing.T) {
 	}
 	_, err := folderOwnerPatch(&metav1.ObjectMeta{OwnerReferences: []metav1.OwnerReference{team, other, old}}, "blue", ownerUpdate)
 	require.ErrorContains(t, err, "multiple IAM Team")
+	other.Kind = "Team"
+	for _, refs := range [][]metav1.OwnerReference{{other}, {other, team}} {
+		patch, err := folderOwnerPatch(&metav1.ObjectMeta{OwnerReferences: refs}, "blue", ownerCreate)
+		require.ErrorContains(t, err, "conflicting reference")
+		require.Empty(t, patch.Operations)
+	}
 }
 
 func TestUnitFolderOwnerValidatesBeforePatch(t *testing.T) {
@@ -137,6 +143,7 @@ func TestUnitFolderOwnerOrgScope(t *testing.T) {
 		{"basic auth defaults to legacy org, not provider org 2", "org-2", true, types.StringUnknown(), "default", "1:f"},
 		{"org from resource or import", "org-2", true, types.StringValue("2"), "org-2", "2:f"},
 		{"org-scoped token", "org-2", false, types.StringNull(), "org-2", "0:f"},
+		{"cannot import from another org with a token", "org-2", false, types.StringValue("1"), "", ""},
 		{"stack-scoped token", "stacks-42", false, types.StringNull(), "stacks-42", "0:f"},
 		{"cannot override stack namespace", "stacks-42", false, types.StringValue("2"), "", ""},
 	} {
@@ -175,6 +182,12 @@ func TestUnitFolderOwnerOrgScope(t *testing.T) {
 			require.False(t, diags.HasError(), "%v", diags)
 			require.Equal(t, tc.wantNamespace, id.Namespace)
 			require.Equal(t, tc.wantID, data.ID.ValueString())
+			require.Equal(t, id.Namespace, data.Namespace.ValueString())
+			// Simulate credentials that resolve to a different namespace on the next run.
+			data.Namespace = types.StringValue("stacks-99")
+			cli, _ := r.folderClient(t.Context(), &data, &diags)
+			require.Nil(t, cli, "do not hand Read/Update/Delete a client for the wrong folder")
+			require.Equal(t, "Folder owner namespace changed", diags.Errors()[0].Summary())
 		})
 	}
 }

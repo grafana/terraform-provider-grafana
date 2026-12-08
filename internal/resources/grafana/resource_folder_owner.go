@@ -50,6 +50,7 @@ const (
 
 type folderOwnerModel struct {
 	ID        types.String `tfsdk:"id"`
+	Namespace types.String `tfsdk:"namespace"`
 	FolderUID types.String `tfsdk:"folder_uid"`
 	OrgID     types.String `tfsdk:"org_id"`
 	TeamUID   types.String `tfsdk:"team_uid"`
@@ -60,13 +61,21 @@ func (*folderOwnerResource) Metadata(_ context.Context, _ resource.MetadataReque
 }
 
 func (*folderOwnerResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
+	org := pluginFrameworkOrgIDAttribute()
+	org.PlanModifiers = []planmodifier.String{&orgIDAttributePlanModifier{}, stringplanmodifier.RequiresReplaceIf(
+		func(_ context.Context, req planmodifier.StringRequest, resp *stringplanmodifier.RequiresReplaceIfFuncResponse) {
+			// Zero denotes the token's own org. Validate this change in place rather
+			// than detaching the owner just to switch between equivalent IDs.
+			resp.RequiresReplace = req.StateValue.ValueString() != "0" && req.PlanValue.ValueString() != "0"
+		}, "Replace when changing organizations.", "Replace when changing organizations.")}
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "Manages the owning team of an existing Grafana folder, not its permissions or team membership. Requires the `folder.grafana.app/v1beta1` API and folder storage that persists owner references (legacy storage does not).\n\n" +
 			"The folder and team must belong to the same organization or Cloud stack. On self-hosted Grafana, service accounts use their own organization. With basic auth, set `org_id` to the folder's `org_id` when managing a non-default organization.\n\n" +
-			"Configure only one owner resource per folder. Import an existing attachment instead of creating a second one. Reassign the team in place; do not use `create_before_destroy` to replace an attachment on the same folder. Destroying this resource detaches the team; it does not delete the folder or team.",
+			"Configure only one owner resource per folder. Import existing attachments. If a create fails, check whether Grafana attached the expected team before importing. A `Team` reference from another API group must be resolved first because Grafana's folder header does not distinguish API groups. Reassign the team in place; do not use `create_before_destroy` to replace an attachment on the same folder. Destroying this resource detaches the team; it does not delete the folder or team.",
 		Attributes: map[string]schema.Attribute{
-			"id":     schema.StringAttribute{Computed: true, Description: "The org-qualified folder UID."},
-			"org_id": pluginFrameworkOrgIDAttribute(),
+			"id":        schema.StringAttribute{Computed: true, Description: "The org-qualified folder UID."},
+			"namespace": schema.StringAttribute{Computed: true, Description: "Grafana namespace in which this attachment was created or imported."},
+			"org_id":    org,
 			"folder_uid": schema.StringAttribute{
 				Required:      true,
 				Description:   "UID of the folder to manage.",
@@ -93,26 +102,39 @@ func (r *folderOwnerResource) ImportState(ctx context.Context, req resource.Impo
 		resp.Diagnostics.AddError("Invalid folder UID", "Import by folder UID or orgID:folderUID.")
 		return
 	}
+	data := folderOwnerModel{FolderUID: types.StringValue(uid)}
 	if len(parts) == 2 {
-		resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("org_id"), strconv.FormatInt(parts[0].(int64), 10))...)
+		data.OrgID = types.StringValue(strconv.FormatInt(parts[0].(int64), 10))
 	}
-	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("folder_uid"), uid)...)
+	r.folderClient(ctx, &data, &resp.Diagnostics)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	if r.config.APIKey != "" {
+		// The import qualifier was verified above. Match grafana_folder's token-scoped ID.
+		data.OrgID = types.StringValue("0")
+		data.ID = types.StringValue(MakeOrgResourceID(0, uid))
+	}
+	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 }
 
 func (r *folderOwnerResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
-	r.apply(ctx, req.Plan, &resp.State, &resp.Diagnostics, ownerCreate)
+	r.apply(ctx, req.Plan, &resp.State, &resp.Diagnostics, ownerCreate, types.StringNull())
 }
 
 func (r *folderOwnerResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	r.apply(ctx, req.Plan, &resp.State, &resp.Diagnostics, ownerUpdate)
+	var namespace types.String
+	resp.Diagnostics.Append(req.State.GetAttribute(ctx, path.Root("namespace"), &namespace)...)
+	r.apply(ctx, req.Plan, &resp.State, &resp.Diagnostics, ownerUpdate, namespace)
 }
 
-func (r *folderOwnerResource) apply(ctx context.Context, plan tfsdk.Plan, state *tfsdk.State, diags *diag.Diagnostics, op folderOwnerOperation) {
+func (r *folderOwnerResource) apply(ctx context.Context, plan tfsdk.Plan, state *tfsdk.State, diags *diag.Diagnostics, op folderOwnerOperation, namespace types.String) {
 	var data folderOwnerModel
 	diags.Append(plan.Get(ctx, &data)...)
 	if diags.HasError() {
 		return
 	}
+	data.Namespace = namespace
 	r.reconcile(ctx, &data, op, diags)
 	if diags.HasError() {
 		return
@@ -174,6 +196,11 @@ func (r *folderOwnerResource) folderClient(ctx context.Context, data *folderOwne
 			return nil, id
 		}
 	}
+	if saved := data.Namespace.ValueString(); saved != "" && saved != id.Namespace {
+		diags.AddError("Folder owner namespace changed", fmt.Sprintf("This attachment belongs to %q, but the provider now targets %q. Use credentials for the original namespace.", saved, id.Namespace))
+		return nil, id
+	}
+	data.Namespace = types.StringValue(id.Namespace)
 	data.ID = types.StringValue(MakeOrgResourceID(orgID, id.Name))
 	cli, err := r.commonClient.GrafanaAppPlatformAPI.ClientFor(folderOwnerKind)
 	if err != nil {
@@ -297,16 +324,21 @@ func (r *folderOwnerResource) verifyOwnerTeam(ctx context.Context, data *folderO
 	}
 }
 
-// Identify by API group and kind, not position: a folder may carry unrelated owners.
+// Grafana's folder header picks the first Team regardless of API group.
+// Refuse ambiguous Team owners while leaving unrelated kinds alone.
 func teamOwnerIndex(refs []metav1.OwnerReference) (int, error) {
 	index := -1
 	for i, ref := range refs {
-		if ref.Kind == "Team" && strings.HasPrefix(ref.APIVersion, "iam.grafana.app/") {
-			if index >= 0 {
-				return -1, fmt.Errorf("folder has multiple IAM Team owner references; select a single owner before managing it with Terraform")
-			}
-			index = i
+		if ref.Kind != "Team" {
+			continue
 		}
+		if !strings.HasPrefix(ref.APIVersion, "iam.grafana.app/") {
+			return -1, fmt.Errorf("folder has a Team owner reference from %q; resolve the conflicting reference before managing the folder owner", ref.APIVersion)
+		}
+		if index >= 0 {
+			return -1, fmt.Errorf("folder has multiple IAM Team owner references; select a single owner before managing it with Terraform")
+		}
+		index = i
 	}
 	return index, nil
 }
