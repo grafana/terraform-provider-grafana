@@ -324,6 +324,13 @@ func (r *Resource[T, L]) ModifyPlan(ctx context.Context, req resource.ModifyPlan
 	r.config.PlanModifier(ctx, req, resp)
 }
 
+// wasCreatedOrImported reports whether the state comes from Create or from import. Both set
+// the ID. A tool that seeds the state from the configuration, like the Crossplane provider,
+// does not set it.
+func wasCreatedOrImported(data ResourceModel) bool {
+	return !data.ID.IsNull() && !data.ID.IsUnknown() && data.ID.ValueString() != ""
+}
+
 // Configure initializes the Resource.
 func (r *Resource[T, L]) Configure(ctx context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	// Configure is called multiple times
@@ -551,11 +558,19 @@ func (r *Resource[T, L]) readModel(ctx context.Context, data ResourceModel, resp
 		return
 	}
 
-	// TODO: we currently don't have a use for this, but we might need it in the future,
-	// if we end up adding [sdkresource.GetOptions].
 	var opts ResourceOptions
 	if diag := ParseResourceOptionsFromModel(ctx, data, &opts); diag.HasError() {
 		resp.Diagnostics.Append(diag...)
+		return
+	}
+
+	// A state without an ID did not come from Create or from import. Tools that seed the state
+	// from the configuration, like the Crossplane provider, create a state without an ID.
+	// If Read finds an object that already exists, they never call Create, so options.overwrite
+	// has no effect. Reporting the resource as not found makes them call Create. Create finds that
+	// the resource exists, and adopts it with overwriteExisting.
+	if opts.Overwrite && !wasCreatedOrImported(data) {
+		resp.State.RemoveResource(ctx)
 		return
 	}
 
