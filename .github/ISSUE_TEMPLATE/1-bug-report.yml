@@ -28,6 +28,7 @@ body:
       multiple: true
       options:
         - Other (please describe in the issue)
+        - grafana_adaptive_traces_policy (resource)
         - grafana_agento11y_collection (resource)
         - grafana_agento11y_evaluation_rule (resource)
         - grafana_agento11y_evaluator (resource)
@@ -40,6 +41,7 @@ body:
         - grafana_apps_dashboard_dashboard_v2beta1 (resource)
         - grafana_apps_generic_resource (resource)
         - grafana_apps_notifications_inhibitionrule_v1beta1 (resource)
+        - grafana_apps_notifications_receiver_v1beta1 (resource)
         - grafana_apps_notifications_routingtree_v1beta1 (resource)
         - grafana_apps_notifications_templategroup_v1beta1 (resource)
         - grafana_apps_notifications_timeinterval_v1beta1 (resource)
@@ -125,6 +127,7 @@ body:
         - grafana_fleet_management_pipeline (resource)
         - grafana_folder (data source)
         - grafana_folder (resource)
+        - grafana_folder_owner (resource)
         - grafana_folder_permission (resource)
         - grafana_folder_permission_item (resource)
         - grafana_folders (data source)
@@ -172,6 +175,7 @@ body:
         - grafana_oncall_slack_channel (data source)
         - grafana_oncall_team (data source)
         - grafana_oncall_team_access_management (resource)
+        - grafana_oncall_team_hours (resource)
         - grafana_oncall_user (data source)
         - grafana_oncall_user_group (data source)
         - grafana_oncall_user_notification_rule (resource)

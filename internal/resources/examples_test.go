@@ -13,8 +13,8 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
 
-	"github.com/grafana/terraform-provider-grafana/v4/internal/testutils"
-	"github.com/grafana/terraform-provider-grafana/v4/pkg/provider"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/testutils"
+	"github.com/grafana/terraform-provider-grafana/v5/pkg/provider"
 )
 
 // This test makes sure all resources and datasources have examples and they are all valid.
@@ -48,7 +48,7 @@ func TestAccExamples(t *testing.T) { //nolint:gocyclo
 				case strings.Contains(filename, "grafana_apps_notifications_routingtree"):
 					testutils.CheckOSSTestsEnabled(t, ">=13.1.0") // requires the alertingMultiplePolicies feature toggle
 				case strings.Contains(filename, "grafana_apps_notifications_timeinterval"):
-					testutils.CheckOSSTestsEnabled(t, ">=13.4.0-41840432882") // older servers reject a client-set metadata.uid
+					testutils.CheckOSSTestsEnabled(t, ">=13.4.0") // older servers reject a client-set metadata.uid
 				case strings.Contains(filename, "grafana_apps_notifications_receiver"):
 					testutils.CheckOSSTestsEnabled(t, ">=13.4.0") // older servers reject a client-set metadata.uid
 				case strings.Contains(filename, "grafana_apps_notifications_templategroup"):
@@ -68,6 +68,8 @@ func TestAccExamples(t *testing.T) { //nolint:gocyclo
 			category: "Grafana OSS",
 			testCheck: func(t *testing.T, filename string) {
 				switch {
+				case strings.Contains(filename, "grafana_folder_owner"):
+					testutils.CheckFolderOwnerTestsEnabled(t)
 				case strings.Contains(filename, "sso_settings"):
 					t.Skip() // TODO: Fix the tests to run on local instances
 				case strings.Contains(filename, "grafana_playlist"):
@@ -180,6 +182,12 @@ func TestAccExamples(t *testing.T) { //nolint:gocyclo
 			},
 		},
 		{
+			category: "Adaptive Traces",
+			testCheck: func(t *testing.T, filename string) {
+				testutils.CheckAdaptiveTracesTestsEnabled(t)
+			},
+		},
+		{
 			category: "Frontend Observability",
 			testCheck: func(t *testing.T, filename string) {
 				t.Skip() // TODO: Make all examples work
@@ -273,7 +281,7 @@ func TestAccExamples(t *testing.T) { //nolint:gocyclo
 					}
 
 					resource.Test(t, resource.TestCase{
-						ProtoV5ProviderFactories: testutils.ProtoV5ProviderFactories,
+						ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
 						Steps: []resource.TestStep{{
 							Config: config,
 						}},

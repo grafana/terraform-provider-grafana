@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/grafana/terraform-provider-grafana/v4/internal/common"
-	"github.com/grafana/terraform-provider-grafana/v4/internal/testutils"
-	"github.com/grafana/terraform-provider-grafana/v4/pkg/provider"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/common"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/testutils"
+	"github.com/grafana/terraform-provider-grafana/v5/pkg/provider"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/terraform"
@@ -54,6 +54,13 @@ func TestProviderConfigure(t *testing.T) {
 		}
 		if gotStatusCodes[1] != "123" {
 			t.Errorf("expected status code 123, got %s", gotStatusCodes[1])
+		}
+	}
+
+	// Helper for adaptive traces tests
+	checkAdaptiveTraces := func(t *testing.T, provider *schema.Provider) {
+		if provider.Meta().(*common.Client).AdaptiveTracesClient == nil {
+			t.Error("expected the Adaptive Traces client to be created")
 		}
 	}
 
@@ -138,6 +145,14 @@ func TestProviderConfigure(t *testing.T) {
 			env: map[string]string{
 				"GRAFANA_ONCALL_ACCESS_TOKEN": "testtest",
 			},
+		},
+		{
+			name: "grafana adaptive traces config from env",
+			env: map[string]string{
+				"GRAFANA_ADAPTIVE_TRACES_AUTH": "123456:testtest",
+				"GRAFANA_ADAPTIVE_TRACES_URL":  "https://tempo.example.net",
+			},
+			check: checkAdaptiveTraces,
 		},
 	}
 

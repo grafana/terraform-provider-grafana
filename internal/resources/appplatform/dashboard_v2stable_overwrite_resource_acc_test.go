@@ -11,8 +11,8 @@ import (
 	sdkresource "github.com/grafana/grafana-app-sdk/resource"
 	v2 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v2"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
-	"github.com/grafana/terraform-provider-grafana/v4/internal/common"
-	"github.com/grafana/terraform-provider-grafana/v4/internal/testutils"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/common"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/testutils"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/acctest"
 	terraformresource "github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
 )
@@ -42,7 +42,7 @@ func TestAccDashboardV2StableOverwrite_adoptsUnmanaged(t *testing.T) {
 	createDashboardV2Fixture(t, uid, "Pre-existing unmanaged dashboard", "")
 
 	terraformresource.ParallelTest(t, terraformresource.TestCase{
-		ProtoV5ProviderFactories: testutils.ProtoV5ProviderFactories,
+		ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
 		Steps: []terraformresource.TestStep{
 			{
 				Config: testAccDashboardV2StableOverwrite(uid, "Adopted dashboard"),
@@ -69,7 +69,7 @@ func TestAccDashboardV2StableOverwrite_refusesForeignManager(t *testing.T) {
 	t.Cleanup(func() { deleteDashboardV2Fixture(t, uid) })
 
 	terraformresource.ParallelTest(t, terraformresource.TestCase{
-		ProtoV5ProviderFactories: testutils.ProtoV5ProviderFactories,
+		ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
 		Steps: []terraformresource.TestStep{
 			{
 				Config:      testAccDashboardV2StableOverwrite(uid, "Attempted takeover"),

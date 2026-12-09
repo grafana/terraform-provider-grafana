@@ -12,7 +12,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
 	"github.com/stretchr/testify/require"
 
-	"github.com/grafana/terraform-provider-grafana/v4/internal/testutils"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/testutils"
 )
 
 // Tests both managed resource and data source
@@ -63,7 +63,7 @@ func TestAcc_MetricsEndpointScrapeJob(t *testing.T) {
 	require.NoError(t, os.Setenv("GRAFANA_CONNECTIONS_API_URL", server.URL))
 
 	resource.Test(t, resource.TestCase{
-		ProtoV5ProviderFactories: testutils.ProtoV5ProviderFactories,
+		ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			{
 				Config:       invalidScrapeJobBothAuthTypesUsed,

@@ -4,20 +4,20 @@ import (
 	"encoding/base64"
 	"net/http"
 
-	"github.com/grafana/fleet-management-api/api/gen/proto/go/collector/v1/collectorv1connect"
-	"github.com/grafana/fleet-management-api/api/gen/proto/go/pipeline/v1/pipelinev1connect"
+	"github.com/grafana/fleet-management-api/api/gen/proto/go/collector/v2/collectorv2connect"
+	"github.com/grafana/fleet-management-api/api/gen/proto/go/pipeline/v2/pipelinev2connect"
 )
 
 type Client struct {
-	CollectorServiceClient collectorv1connect.CollectorServiceClient
-	PipelineServiceClient  pipelinev1connect.PipelineServiceClient
+	CollectorServiceClient collectorv2connect.CollectorServiceClient
+	PipelineServiceClient  pipelinev2connect.PipelineServiceClient
 }
 
 func NewClient(auth string, url string, client *http.Client, userAgent string, headers map[string]string) *Client {
 	httpClient := newHTTPClient(client, auth, userAgent, headers)
 
-	collectorClient := collectorv1connect.NewCollectorServiceClient(httpClient, url)
-	pipelineClient := pipelinev1connect.NewPipelineServiceClient(httpClient, url)
+	collectorClient := collectorv2connect.NewCollectorServiceClient(httpClient, url)
+	pipelineClient := pipelinev2connect.NewPipelineServiceClient(httpClient, url)
 
 	return &Client{
 		CollectorServiceClient: collectorClient,

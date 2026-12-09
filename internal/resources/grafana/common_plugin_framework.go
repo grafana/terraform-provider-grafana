@@ -6,7 +6,7 @@ import (
 	"strconv"
 
 	goapi "github.com/grafana/grafana-openapi-client-go/client"
-	"github.com/grafana/terraform-provider-grafana/v4/internal/common"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/common"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -158,7 +158,7 @@ func (r *basePluginFrameworkResource) clientFromNewOrgResource(orgIDStr string) 
 // 	return client, nil
 // }
 
-func pluginFrameworkOrgIDAttribute() frameworkSchema.Attribute {
+func pluginFrameworkOrgIDAttribute() frameworkSchema.StringAttribute {
 	return frameworkSchema.StringAttribute{
 		Optional:    true,
 		Computed:    true,

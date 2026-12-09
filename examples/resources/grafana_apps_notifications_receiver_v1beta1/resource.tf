@@ -30,8 +30,9 @@ resource "grafana_apps_notifications_receiver_v1beta1" "operations" {
       http_method = "POST"
       max_alerts  = 10
 
-      http_config {
-        oauth2 {
+      # Optional settings objects use attribute syntax (`name = { ... }`).
+      http_config = {
+        oauth2 = {
           client_id     = "grafana"
           client_secret = "replace-me"
           token_url     = "https://example.com/oauth/token"

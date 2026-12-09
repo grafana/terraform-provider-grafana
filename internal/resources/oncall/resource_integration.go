@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	onCallAPI "github.com/grafana/amixr-api-go-client"
-	"github.com/grafana/terraform-provider-grafana/v4/internal/common"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/common"
 	"github.com/hashicorp/go-cty/cty"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
@@ -42,6 +42,11 @@ var integrationTypes = []string{
 }
 
 var integrationTypesVerbal = strings.Join(integrationTypes, ", ")
+
+const (
+	acknowledgeTimeoutMin = 60           // 1 minute
+	acknowledgeTimeoutMax = 60 * 60 * 24 // 24 hours
+)
 
 func resourceIntegration() *common.Resource {
 	schema := &schema.Resource{
@@ -260,6 +265,16 @@ func resourceIntegration() *common.Resource {
 				DiffSuppressFunc: labelsDiffSuppress,
 				Description:      "A list of string-to-string mappings for dynamic labels. Each map must include one key named \"key\" and one key named \"value\" (using the `grafana_oncall_label` datasource). Keys are 1-63 characters, can only contain alphanumeric characters or underscores, and must start and end with a letter. Values are Jinja2 templates evaluated when an alert is received, and are not restricted.",
 			},
+			"acknowledge_timeout": {
+				Type:         schema.TypeInt,
+				Optional:     true,
+				ValidateFunc: validation.IntBetween(acknowledgeTimeoutMin, acknowledgeTimeoutMax),
+				Description: fmt.Sprintf(
+					"Seconds (%d-%d) after a user acknowledges an alert group before it's unacknowledged and escalation starts again. "+
+						"Only applies to acknowledgements by users, not to acknowledgements from the alert source. Omit it to turn the timeout off.",
+					acknowledgeTimeoutMin, acknowledgeTimeoutMax,
+				),
+			},
 		},
 	}
 
@@ -340,6 +355,10 @@ func resourceIntegrationCreate(ctx context.Context, d *schema.ResourceData, clie
 		Labels:        expandLabels(labelsData),
 		DynamicLabels: expandLabels(dynamicLabelsData),
 	}
+	if v, ok := d.GetOk("acknowledge_timeout"); ok {
+		timeout := v.(int)
+		createOptions.AcknowledgeTimeout = &timeout
+	}
 
 	integration, _, err := client.Integrations.CreateIntegration(createOptions)
 	if err != nil {
@@ -394,6 +413,8 @@ func buildIntegrationUpdateOptions(d *schema.ResourceData) *onCallAPI.UpdateInte
 		TeamId:       teamIDData,
 		Templates:    expandTemplates(templateData),
 		DefaultRoute: expandDefaultRoute(defaultRouteData),
+		// Always sent, so that removing acknowledge_timeout from the config turns the timeout off.
+		AcknowledgeTimeout: onCallAPI.NullableInt(expandAcknowledgeTimeout(d)),
 	}
 	if labelsSetInConfig(d.GetRawConfig(), "labels") {
 		updateOptions.Labels = integrationUpdateLabelPointer(true, d.Get("labels").([]any))
@@ -403,6 +424,16 @@ func buildIntegrationUpdateOptions(d *schema.ResourceData) *onCallAPI.UpdateInte
 	}
 
 	return updateOptions
+}
+
+// expandAcknowledgeTimeout returns the configured timeout, or nil when it's off. 0 is the
+// zero value of an unset attribute and never a valid timeout, so it also means off.
+func expandAcknowledgeTimeout(d *schema.ResourceData) *int {
+	timeout := d.Get("acknowledge_timeout").(int)
+	if timeout == 0 {
+		return nil
+	}
+	return &timeout
 }
 
 func resourceIntegrationUpdate(ctx context.Context, d *schema.ResourceData, client *onCallAPI.Client) diag.Diagnostics {
@@ -437,6 +468,13 @@ func resourceIntegrationRead(ctx context.Context, d *schema.ResourceData, client
 	d.Set("inbound_email", integration.InboundEmail)
 	d.Set("labels", flattenLabels(integration.Labels))
 	d.Set("dynamic_labels", flattenLabels(integration.DynamicLabels))
+	if integration.AcknowledgeTimeout != nil {
+		d.Set("acknowledge_timeout", *integration.AcknowledgeTimeout)
+	} else if _, ok := d.GetOk("acknowledge_timeout"); ok {
+		// Clear a timeout that was turned off outside Terraform. Otherwise leave the attribute unset, so it
+		// stays null on import and generated config doesn't get "acknowledge_timeout = 0".
+		d.Set("acknowledge_timeout", nil)
+	}
 
 	return nil
 }
