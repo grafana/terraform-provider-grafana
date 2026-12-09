@@ -74,9 +74,13 @@ func listAllCollectors(ctx context.Context, client collectorv2connect.CollectorS
 			return nil, err
 		}
 		collectors = append(collectors, resp.Msg.Collectors...)
-		pageToken = resp.Msg.NextPageToken
-		if pageToken == "" {
+		next := resp.Msg.NextPageToken
+		if next == "" {
 			return collectors, nil
 		}
+		if next == pageToken {
+			return nil, fmt.Errorf("list collectors: server returned the same page token %q", next)
+		}
+		pageToken = next
 	}
 }

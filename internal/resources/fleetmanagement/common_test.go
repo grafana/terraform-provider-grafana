@@ -39,3 +39,16 @@ func TestListAllCollectors(t *testing.T) {
 	require.Equal(t, []string{"a", "b", "c"}, ids)
 	require.Equal(t, []string{"", "p2"}, client.seenTokens)
 }
+
+func TestListAllCollectorsRepeatedToken(t *testing.T) {
+	client := &pagedCollectorClient{
+		pages: map[string]*collectorv2.ListCollectorsResponse{
+			"":   {Collectors: []*collectorv2.Collector{{Id: "a"}}, NextPageToken: "p2"},
+			"p2": {Collectors: []*collectorv2.Collector{{Id: "b"}}, NextPageToken: "p2"},
+		},
+	}
+
+	_, err := listAllCollectors(context.Background(), client)
+	require.ErrorContains(t, err, "same page token")
+	require.Equal(t, []string{"", "p2"}, client.seenTokens)
+}
