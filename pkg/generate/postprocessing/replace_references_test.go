@@ -105,3 +105,19 @@ func TestReplaceReferences_topLevelList(t *testing.T) {
 		})
 	}
 }
+
+// grafana_team.id is "<orgID>:<teamID>", but permissions read team_id back as the bare team ID, which is grafana_team.team_id.
+func TestReplaceReferences_permissionTeamID(t *testing.T) {
+	plannedResources := []*tfjson.StateResource{
+		{Type: "grafana_team", Name: "admins", AttributeValues: map[string]any{"id": "1:2", "team_id": float64(2)}},
+	}
+	values := map[string]any{"permissions": []any{map[string]any{"team_id": "2", "permission": "Admin", "user_id": "0"}}}
+	src := "permissions {\n  team_id    = \"2\"\n  permission = \"Admin\"\n}\n"
+
+	file, diags := hclwrite.ParseConfig([]byte(src), "", hcl.InitialPos)
+	require.False(t, diags.HasErrors(), diags.Error())
+	// Same extra reference as pkg/generate/grafana.go passes to ReplaceReferences.
+	refs := append([]string{"*.permissions.team_id=grafana_team.team_id"}, knownReferences...)
+	replaceReferencesInBody(file.Body(), "grafana_dashboard_permission", "", values, refs, plannedResources)
+	require.Equal(t, "permissions {\n  team_id    = grafana_team.admins.team_id\n  permission = \"Admin\"\n}\n", string(hclwrite.Format(file.Bytes())))
+}

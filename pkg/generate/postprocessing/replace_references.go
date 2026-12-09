@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"strconv"
 	"strings"
 
 	"github.com/hashicorp/hcl/v2"
@@ -278,12 +279,19 @@ func findReference(resourceType, attrPath string, value any, knownReferences []s
 
 			valueFromRef, refTraversal := plannedValue(plannedResource.AttributeValues, refToAttrPath)
 			// If the value from the first block matches the value from the second block, we have a reference
-			if value == valueFromRef {
+			if value == valueFromRef || numberMatchesString(valueFromRef, value) {
 				return append(traversal(plannedResource.Type, plannedResource.Name), refTraversal...)
 			}
 		}
 	}
 	return nil
+}
+
+// numberMatchesString reports whether a planned number (e.g. grafana_team.team_id) equals a string attribute such as a permission's team_id.
+func numberMatchesString(number, str any) bool {
+	f, ok := number.(float64)
+	s, isString := str.(string)
+	return ok && isString && s == strconv.FormatFloat(f, 'f', -1, 64)
 }
 
 // plannedBlock returns the element of list planned for the i-th block of its type. Sets (e.g. `permissions`) are not
