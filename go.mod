@@ -3,7 +3,7 @@ module github.com/grafana/terraform-provider-grafana/v5
 go 1.27.3
 
 require (
-	connectrpc.com/connect v1.18.1
+	connectrpc.com/connect v1.21.1
 	github.com/Masterminds/semver/v3 v3.5.0
 	github.com/evanw/esbuild v0.25.10
 	github.com/fatih/color v1.19.0
