@@ -3,7 +3,7 @@ package assistant
 import (
 	"context"
 
-	"github.com/grafana/terraform-provider-grafana/v4/internal/common"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/common"
 )
 
 // listRuleIDs lists the IDs of all assistant rules visible to the caller.

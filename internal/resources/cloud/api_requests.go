@@ -5,7 +5,7 @@ import (
 	"net/http"
 
 	"github.com/grafana/grafana-com-public-clients/go/gcom"
-	"github.com/grafana/terraform-provider-grafana/v4/internal/common"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/common"
 )
 
 // This file centralises the grafana.com read calls that are made from more than one place so

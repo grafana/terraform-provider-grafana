@@ -9,7 +9,7 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
 
-	"github.com/grafana/terraform-provider-grafana/v4/internal/testutils"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/testutils"
 )
 
 // noIncidentAPI points the provider at a server that fails the test on any
@@ -45,7 +45,7 @@ func TestUnitIncidentCustomField_BoolAndDateTypes(t *testing.T) {
 	for _, fieldType := range []string{"bool", "date"} {
 		t.Run(fieldType, func(t *testing.T) {
 			resource.UnitTest(t, resource.TestCase{
-				ProtoV5ProviderFactories: testutils.ProtoV5ProviderFactories,
+				ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
 				Steps: []resource.TestStep{
 					{
 						Config:             customFieldTypeConfig(fieldType, ""),
@@ -74,7 +74,7 @@ func TestUnitIncidentCustomField_UnknownType(t *testing.T) {
 	noIncidentAPI(t)
 
 	resource.UnitTest(t, resource.TestCase{
-		ProtoV5ProviderFactories: testutils.ProtoV5ProviderFactories,
+		ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			{
 				Config:      customFieldTypeConfig("boolean", ""),

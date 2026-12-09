@@ -21,7 +21,7 @@ import (
 	oapimodels "github.com/grafana/grafana-openapi-client-go/models"
 	"github.com/hashicorp/go-retryablehttp"
 
-	"github.com/grafana/terraform-provider-grafana/v4/internal/common/cloudintegrationsapi/models"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/common/cloudintegrationsapi/models"
 )
 
 const (

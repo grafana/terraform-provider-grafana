@@ -11,8 +11,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/terraform"
 
-	"github.com/grafana/terraform-provider-grafana/v4/internal/common"
-	"github.com/grafana/terraform-provider-grafana/v4/internal/testutils"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/common"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/testutils"
 )
 
 func TestAccIncidentRole_basic(t *testing.T) {
@@ -25,7 +25,7 @@ func TestAccIncidentRole_basic(t *testing.T) {
 	// Not parallel: the Incident API caps an organization at 5 active roles, so
 	// concurrent role tests would exhaust the limit.
 	resource.Test(t, resource.TestCase{
-		ProtoV5ProviderFactories: testutils.ProtoV5ProviderFactories,
+		ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
 		CheckDestroy:             checkIncidentRoleDestroyed(&roleID),
 		Steps: []resource.TestStep{
 			{

@@ -171,6 +171,19 @@ spec:
 apiVersion: backstage.io/v1alpha1
 kind: Component
 metadata:
+  name: resource-grafana_folder_owner
+  title: grafana_folder_owner (resource)
+  description: |
+    resource `grafana_folder_owner` in Grafana Labs' Terraform Provider
+spec:
+  subcomponentOf: component:default/terraform-provider-grafana
+  type: terraform-resource
+  owner: group:default/grafana-search-and-storage
+  lifecycle: production
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
   name: resource-grafana_folder_permission
   title: grafana_folder_permission (resource)
   description: |

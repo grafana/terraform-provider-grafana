@@ -4,10 +4,8 @@ import (
 	"context"
 	"sort"
 
-	"connectrpc.com/connect"
-	collectorv1 "github.com/grafana/fleet-management-api/api/gen/proto/go/collector/v1"
-	"github.com/grafana/fleet-management-api/api/gen/proto/go/collector/v1/collectorv1connect"
-	"github.com/grafana/terraform-provider-grafana/v4/internal/common"
+	"github.com/grafana/fleet-management-api/api/gen/proto/go/collector/v2/collectorv2connect"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/common"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
@@ -24,7 +22,7 @@ var (
 )
 
 type collectorsDataSource struct {
-	client collectorv1connect.CollectorServiceClient
+	client collectorv2connect.CollectorServiceClient
 }
 
 func newCollectorsDataSource() *common.DataSource {
@@ -84,15 +82,14 @@ Required access policy scopes:
 }
 
 func (d *collectorsDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) {
-	listReq := &collectorv1.ListCollectorsRequest{}
-	listResp, err := d.client.ListCollectors(ctx, connect.NewRequest(listReq))
+	msgs, err := listAllCollectors(ctx, d.client)
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to list collectors", err.Error())
 		return
 	}
 
-	collectors := make([]collectorDataSourceModel, len(listResp.Msg.Collectors))
-	for i, collector := range listResp.Msg.Collectors {
+	collectors := make([]collectorDataSourceModel, len(msgs))
+	for i, collector := range msgs {
 		collector, diags := collectorMessageToDataSourceModel(ctx, collector)
 		if diags.HasError() {
 			resp.Diagnostics.Append(diags...)

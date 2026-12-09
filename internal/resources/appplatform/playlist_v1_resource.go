@@ -4,7 +4,7 @@ import (
 	"context"
 
 	playlistv1 "github.com/grafana/grafana/apps/playlist/pkg/apis/playlist/v1"
-	"github.com/grafana/terraform-provider-grafana/v4/internal/common"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/common"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
