@@ -3,10 +3,13 @@ package grafana
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"net/http"
 	"strconv"
 	"strings"
 
+	"github.com/google/uuid"
 	"github.com/grafana/authlib/claims"
 	sdk "github.com/grafana/grafana-app-sdk/resource"
 	"github.com/grafana/grafana-openapi-client-go/client/signed_in_user"
@@ -25,10 +28,12 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	ktypes "k8s.io/apimachinery/pkg/types"
+	"k8s.io/client-go/rest"
 )
 
 const folderOwnerName = "grafana_folder_owner"
 const managedTeamKey = "managed_team_uid"
+const ownerOperationAnnotation = "terraform.grafana.com/folder-owner-operation"
 const teamOwnerAPIVersion = "iam.grafana.app/v0alpha1"
 
 var folderOwnerKind = sdk.Kind{
@@ -68,7 +73,8 @@ func (*folderOwnerResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 	org.PlanModifiers = []planmodifier.String{stringplanmodifier.UseStateForUnknown()}
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "Manages the owning team of an existing Grafana folder, not its permissions or team membership. Requires the `folder.grafana.app/v1beta1` API and folder storage that persists owner references (legacy storage does not).\n\n" +
-			"The folder and team must belong to the same organization or Cloud stack. On self-hosted Grafana, service accounts use their own organization. With basic auth, set `org_id` to the folder's `org_id` when managing a non-default organization.\n\n" +
+			"The folder and team must belong to the same organization or Cloud stack. On self-hosted Grafana, service accounts use their own organization. With basic auth, use the numeric `org_id` for a non-default organization. When switching from a token to basic auth, use that org ID instead of the token's `0` alias; refresh uses the namespace already saved in state.\n\n" +
+			"A reassignment writes a unique `terraform.grafana.com/folder-owner-operation` annotation with the owner change. If the response is lost, the provider reads the folder once and only accepts a matching operation and owner. If it cannot confirm the write, verify the live owner before reimporting.\n\n" +
 			"Configure only one owner resource per folder. Import existing attachments. If a create fails, check whether Grafana attached the expected team before importing. A `Team` reference from another API group must be resolved first because Grafana's folder header does not distinguish API groups. Reassign the team in place; do not use `create_before_destroy` to replace an attachment on the same folder. Destroying this resource detaches the team last applied or imported, but leaves a team assigned outside Terraform in place. It does not delete the folder or team.",
 		Attributes: map[string]schema.Attribute{
 			"id":        schema.StringAttribute{Computed: true, Description: "The org-qualified folder UID."},
@@ -211,10 +217,12 @@ func (r *folderOwnerResource) Delete(ctx context.Context, req resource.DeleteReq
 	resp.Diagnostics.Append(req.State.Get(ctx, &data)...)
 	managed, diags := getManagedTeamUID(ctx, req.Private)
 	resp.Diagnostics.Append(diags...)
-	// Refresh tracks live drift. It must not also transfer management to the new team.
-	if resp.Diagnostics.HasError() || managed == "" || managed != data.TeamUID.ValueString() {
+	// The owner seen by refresh may be stale. Compare the managed UID with
+	// the live reference in reconcile, under the resourceVersion precondition.
+	if resp.Diagnostics.HasError() || managed == "" {
 		return
 	}
+	r.resolveStoredOrgAlias(&data)
 	cli, target := r.folderClient(ctx, data, &resp.Diagnostics)
 	if !resp.Diagnostics.HasError() {
 		r.reconcile(ctx, cli, target, managed, ownerDelete, &resp.Diagnostics)
@@ -257,7 +265,7 @@ func (t folderOwnerTarget) recordIn(data *folderOwnerModel) {
 }
 
 func (r *folderOwnerResource) canSelectOrg(ns string) bool {
-	return r.commonClient.CanOverrideOrg && !strings.HasPrefix(ns, "stacks-")
+	return r.commonClient != nil && r.commonClient.CanOverrideOrg && !strings.HasPrefix(ns, "stacks-")
 }
 
 func (r *folderOwnerResource) targetForOrg(ns string, data folderOwnerModel, diags *diag.Diagnostics) folderOwnerTarget {
@@ -285,6 +293,20 @@ func (r *folderOwnerResource) targetForOrg(ns string, data folderOwnerModel, dia
 		}
 	}
 	return folderOwnerTarget{Identifier: id, orgID: orgID}
+}
+
+// A token records org_id=0 and the actual namespace. After switching to
+// self-hosted basic auth, resolve that alias from state, never from the new
+// credential's default org. New configuration still goes through targetForOrg.
+func (r *folderOwnerResource) resolveStoredOrgAlias(data *folderOwnerModel) {
+	ns := data.Namespace.ValueString()
+	id, err := strconv.ParseInt(data.OrgID.ValueString(), 10, 64)
+	if err != nil || id != 0 || !r.canSelectOrg(ns) {
+		return
+	}
+	if info, err := claims.ParseNamespace(ns); err == nil && info.OrgID > 0 && claims.OrgNamespaceFormatter(info.OrgID) == ns {
+		data.OrgID = types.StringValue(strconv.FormatInt(info.OrgID, 10))
+	}
 }
 
 func (r *folderOwnerResource) folderClient(ctx context.Context, data folderOwnerModel, diags *diag.Diagnostics) (sdk.Client, folderOwnerTarget) {
@@ -332,6 +354,7 @@ func (r *folderOwnerResource) Read(ctx context.Context, req resource.ReadRequest
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	r.resolveStoredOrgAlias(&data)
 	cli, target := r.folderClient(ctx, data, &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
 		return
@@ -394,7 +417,7 @@ func (r *folderOwnerResource) reconcile(ctx context.Context, cli sdk.Client, tar
 			return
 		}
 	}
-	updated, err := cli.Patch(ctx, id, patch, sdk.PatchOptions{})
+	updated, err := patchFolderOwnership(ctx, cli, id, folder, patch, op)
 	if detach && apierrors.IsNotFound(err) {
 		return
 	}
@@ -411,6 +434,54 @@ func (r *folderOwnerResource) reconcile(ctx context.Context, cli sdk.Client, tar
 	if (detach && i >= 0) || (!detach && (i < 0 || storedTeamUID(updated.GetOwnerReferences()[i]) != teamUID)) {
 		diags.AddError("Folder owner was not updated", fmt.Sprintf("Folder %q did not return the requested owner change. Check that the instance supports team-owned folders.", id.Name))
 	}
+}
+
+// Reassignments carry a fresh receipt in the same version-guarded PATCH as the
+// owner. If the response is lost, the owner alone cannot distinguish our write
+// from someone else assigning the same team. Never replay the PATCH.
+func patchFolderOwnership(ctx context.Context, cli sdk.Client, id sdk.Identifier, folder metav1.Object, patch sdk.PatchRequest, op folderOwnerOperation) (sdk.Object, error) {
+	annotations := folder.GetAnnotations()
+	path := "/metadata/annotations/" + strings.ReplaceAll(ownerOperationAnnotation, "/", "~1")
+	if op != ownerUpdate {
+		if _, ok := annotations[ownerOperationAnnotation]; op == ownerDelete && ok {
+			patch.Operations = append(patch.Operations, sdk.PatchOperation{Operation: sdk.PatchOpRemove, Path: path})
+		}
+		return cli.Patch(ctx, id, patch, sdk.PatchOptions{})
+	}
+
+	receipt := uuid.NewString()
+	change := sdk.PatchOperation{Operation: sdk.PatchOpAdd, Path: path, Value: receipt}
+	if len(annotations) == 0 {
+		change.Path = "/metadata/annotations"
+		change.Value = map[string]string{ownerOperationAnnotation: receipt}
+	}
+	body, err := json.Marshal(append(patch.Operations, change))
+	if err != nil {
+		return nil, err
+	}
+	// SDK PatchOptions cannot disable client-go's Retry-After replay. Use the
+	// same authenticated REST client, but set the retry limit on this request.
+	client, ok := cli.(interface{ RESTClient() rest.Interface })
+	if !ok {
+		return nil, fmt.Errorf("folder client does not expose a Kubernetes REST client")
+	}
+	updated := folderOwnerKind.ZeroValue()
+	err = client.RESTClient().Patch(ktypes.JSONPatchType).Namespace(id.Namespace).
+		Resource(folderOwnerKind.Resource()).Name(id.Name).Body(body).MaxRetries(0).Do(ctx).Into(updated)
+	if err == nil || ctx.Err() != nil {
+		return updated, err
+	}
+	var status apierrors.APIStatus
+	if errors.As(err, &status) {
+		if code := status.Status().Code; code >= http.StatusBadRequest && code < http.StatusInternalServerError && code != http.StatusRequestTimeout {
+			return nil, err
+		}
+	}
+	observed, readErr := cli.Get(ctx, id)
+	if readErr == nil && observed.GetAnnotations()[ownerOperationAnnotation] == receipt {
+		return observed, nil // reconcile still verifies both owner fields before recording the new team
+	}
+	return nil, fmt.Errorf("%w; could not confirm the reassignment. Verify the folder owner before reimporting the attachment", err)
 }
 
 // Older Grafana versions with team folders do not necessarily serve the IAM Team

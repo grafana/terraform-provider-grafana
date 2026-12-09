@@ -5,11 +5,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"os"
 	"regexp"
 	"strings"
 	"testing"
 
 	"github.com/grafana/authlib/claims"
+	"github.com/grafana/grafana-openapi-client-go/client/folders"
+	"github.com/grafana/grafana-openapi-client-go/models"
 	"github.com/grafana/terraform-provider-grafana/v5/internal/common"
 	"github.com/grafana/terraform-provider-grafana/v5/internal/testutils"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/acctest"
@@ -45,6 +48,8 @@ resource "grafana_folder_owner" "security" {
 	ns, diags := client.AppPlatformNamespace(ctx)
 	require.False(t, diags.HasError(), "%v", diags)
 	folderPath := fmt.Sprintf("/apis/folder.grafana.app/v1beta1/namespaces/%s/folders/%s", ns, uid)
+	const receiptKey = "terraform.grafana.com/folder-owner-operation"
+	var receipt string
 	checkStoredOwner := func(want string) error {
 		body, err := client.GrafanaGet(ctx, folderPath)
 		if err != nil {
@@ -56,8 +61,12 @@ resource "grafana_folder_owner" "security" {
 		if err := json.Unmarshal(body, &folder); err != nil {
 			return err
 		}
+		receipt = folder.Metadata.Annotations[receiptKey]
 		refs := folder.Metadata.OwnerReferences
 		if want == "" {
+			if receipt != "" {
+				return fmt.Errorf("detached owner left an operation receipt")
+			}
 			if len(refs) != 0 {
 				return fmt.Errorf("owner not detached: %+v", refs)
 			}
@@ -106,7 +115,12 @@ resource "grafana_folder_owner" "security" {
 			}},
 			// A legacy folder title update must not discard the ownership metadata.
 			{Config: strings.Replace(config("blue"), "title = \""+uid+"\"", "title = \""+uid+" renamed\"", 1), Check: checkOwner("blue")},
-			{Config: config("red"), Check: checkOwner("red")},
+			{Config: config("red"), Check: resource.ComposeTestCheckFunc(checkOwner("red"), func(_ *terraform.State) error {
+				if receipt == "" {
+					return fmt.Errorf("reassignment did not persist its operation receipt")
+				}
+				return nil
+			})},
 			{Config: config("red"), PlanOnly: true, ExpectNonEmptyPlan: true, PreConfig: patchFolder(`[{"op":"remove","path":"/metadata/ownerReferences"}]`)},
 			{Config: config("red"), Check: checkOwner("red")},
 			// Keep the configured name but change the UID used by the folder header.
@@ -182,6 +196,54 @@ resource "grafana_folder_owner" "other" {
 			{Config: withOrg(org + 1), PlanOnly: true, ExpectError: regexp.MustCompile("Cannot override organization")},
 			{Config: config, PreConfig: checkOwner},
 			{Config: config, PlanOnly: true, PreConfig: checkOwner},
+		},
+	})
+}
+
+func TestAccFolderOwner_switchToBasicAuth(t *testing.T) {
+	testutils.CheckFolderOwnerTestsEnabled(t)
+	basicAuth := os.Getenv("GRAFANA_AUTH")
+	org := orgScopedTest(t)
+	admin := grafanaTestClient().WithOrgID(org)
+	name := "tf-folder-owner-" + acctest.RandString(10)
+	// Keep the fixtures outside this Terraform state: switch credentials for
+	// the attachment without also migrating a legacy folder or team resource.
+	team, err := admin.Teams.CreateTeam(&models.CreateTeamCommand{Name: &name})
+	require.NoError(t, err)
+	t.Cleanup(func() { _, err := admin.Teams.DeleteTeamByID(fmt.Sprint(team.Payload.TeamID)); require.NoError(t, err) })
+	_, err = admin.Folders.CreateFolder(&models.CreateFolderCommand{UID: name, Title: name})
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		_, err := admin.Folders.DeleteFolder(folders.NewDeleteFolderParams().WithFolderUID(name))
+		require.NoError(t, err)
+	})
+	config := func(orgID string) string {
+		return fmt.Sprintf(`resource "grafana_folder_owner" "other" {
+  folder_uid = %q
+  team_uid = %q
+  org_id = %q
+}`, name, team.Payload.UID, orgID)
+	}
+	resource.Test(t, resource.TestCase{ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{Config: config("0")},
+			{Config: config(fmt.Sprint(org)), PlanOnly: true, PreConfig: func() { t.Setenv("GRAFANA_AUTH", basicAuth) }},
+			{Config: config(fmt.Sprint(org)), Check: resource.TestCheckResourceAttr("grafana_folder_owner.other", "org_id", fmt.Sprint(org))},
+		},
+		CheckDestroy: func(_ *terraform.State) error {
+			path := fmt.Sprintf("/apis/folder.grafana.app/v1beta1/namespaces/%s/folders/%s", claims.OrgNamespaceFormatter(org), name)
+			body, err := testutils.Provider.Meta().(*common.Client).GrafanaGet(t.Context(), path)
+			if err != nil {
+				return err
+			}
+			var folder metav1.PartialObjectMetadata
+			if err := json.Unmarshal(body, &folder); err != nil {
+				return err
+			}
+			if len(folder.OwnerReferences) != 0 {
+				return fmt.Errorf("owner not detached in org %d: %+v", org, folder.OwnerReferences)
+			}
+			return nil
 		},
 	})
 }
