@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	pipelinev1 "github.com/grafana/fleet-management-api/api/gen/proto/go/pipeline/v1"
+	pipelinev2 "github.com/grafana/fleet-management-api/api/gen/proto/go/pipeline/v2"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-framework/types/basetypes"
@@ -21,13 +21,13 @@ func TestPipelineMessageToModel(t *testing.T) {
 	enabled := true
 	id := "123"
 
-	msg := &pipelinev1.Pipeline{
+	msg := &pipelinev2.Pipeline{
 		Name:       name,
 		Contents:   contents,
 		Matchers:   []string{matcher1, matcher2},
 		Enabled:    &enabled,
 		Id:         &id,
-		ConfigType: pipelinev1.ConfigType_CONFIG_TYPE_ALLOY,
+		ConfigType: pipelinev2.ConfigType_CONFIG_TYPE_ALLOY,
 	}
 
 	expectedModel := &pipelineModel{
@@ -74,15 +74,15 @@ func TestPipelineModelToMessage(t *testing.T) {
 		TerraformSourceNamespace: types.StringValue(defaultTerraformPipelineSourceNamespace),
 	}
 
-	expectedMsg := &pipelinev1.Pipeline{
+	expectedMsg := &pipelinev2.Pipeline{
 		Name:       name,
 		Contents:   contents,
 		Matchers:   []string{matcher1, matcher2},
 		Enabled:    &enabled,
 		Id:         &id,
-		ConfigType: pipelinev1.ConfigType_CONFIG_TYPE_ALLOY,
-		Source: &pipelinev1.PipelineSource{
-			Type:      pipelinev1.PipelineSource_SOURCE_TYPE_TERRAFORM,
+		ConfigType: pipelinev2.ConfigType_CONFIG_TYPE_ALLOY,
+		Source: &pipelinev2.PipelineSource{
+			Type:      pipelinev2.PipelineSource_SOURCE_TYPE_TERRAFORM,
 			Namespace: defaultTerraformPipelineSourceNamespace,
 		},
 	}
@@ -182,13 +182,13 @@ func TestMatcherValuesToStringSlice(t *testing.T) {
 
 func TestPipelineMessageToModel_WithTerraformSourceNamespace(t *testing.T) {
 	ns := "my-workspace"
-	msg := &pipelinev1.Pipeline{
+	msg := &pipelinev2.Pipeline{
 		Name:       "p",
 		Contents:   testPipelineAlloyContents,
 		Matchers:   []string{},
-		ConfigType: pipelinev1.ConfigType_CONFIG_TYPE_ALLOY,
-		Source: &pipelinev1.PipelineSource{
-			Type:      pipelinev1.PipelineSource_SOURCE_TYPE_TERRAFORM,
+		ConfigType: pipelinev2.ConfigType_CONFIG_TYPE_ALLOY,
+		Source: &pipelinev2.PipelineSource{
+			Type:      pipelinev2.PipelineSource_SOURCE_TYPE_TERRAFORM,
 			Namespace: ns,
 		},
 	}
@@ -214,7 +214,7 @@ func TestPipelineModelToMessage_CustomTerraformSourceNamespace(t *testing.T) {
 	msg, diags := pipelineModelToMessage(ctx, model)
 	require.False(t, diags.HasError())
 	require.NotNil(t, msg.Source)
-	require.Equal(t, pipelinev1.PipelineSource_SOURCE_TYPE_TERRAFORM, msg.Source.Type)
+	require.Equal(t, pipelinev2.PipelineSource_SOURCE_TYPE_TERRAFORM, msg.Source.Type)
 	require.Equal(t, "prod/root", msg.Source.Namespace)
 }
 
@@ -228,10 +228,10 @@ func TestPipelineMessageToModel_PrefersPlannedContentsWhenSemanticallyEqual(t *t
 		require.NoError(t, err)
 		require.True(t, eq)
 
-		msg := &pipelinev1.Pipeline{
+		msg := &pipelinev2.Pipeline{
 			Name:       "p",
 			Contents:   apiFormatted,
-			ConfigType: pipelinev1.ConfigType_CONFIG_TYPE_ALLOY,
+			ConfigType: pipelinev2.ConfigType_CONFIG_TYPE_ALLOY,
 		}
 		prefs := &pipelineModel{Contents: NewPipelineConfigValue(planned)}
 
@@ -260,10 +260,10 @@ func TestPipelineMessageToModel_PrefersPlannedContentsWhenSemanticallyEqual(t *t
 		require.NoError(t, err)
 		require.True(t, eq)
 
-		msg := &pipelinev1.Pipeline{
+		msg := &pipelinev2.Pipeline{
 			Name:       "p",
 			Contents:   apiFormatted,
-			ConfigType: pipelinev1.ConfigType_CONFIG_TYPE_ALLOY,
+			ConfigType: pipelinev2.ConfigType_CONFIG_TYPE_ALLOY,
 		}
 		prefs := &pipelineModel{Contents: NewPipelineConfigValue(planned)}
 
@@ -275,11 +275,11 @@ func TestPipelineMessageToModel_PrefersPlannedContentsWhenSemanticallyEqual(t *t
 }
 
 func TestPipelineMessageToModel_FillsOmittedEnabledFromPlan(t *testing.T) {
-	msg := &pipelinev1.Pipeline{
+	msg := &pipelinev2.Pipeline{
 		Name:       "p",
 		Contents:   testPipelineAlloyContents,
 		Matchers:   []string{},
-		ConfigType: pipelinev1.ConfigType_CONFIG_TYPE_ALLOY,
+		ConfigType: pipelinev2.ConfigType_CONFIG_TYPE_ALLOY,
 		Enabled:    nil,
 	}
 	prefs := &pipelineModel{
@@ -301,11 +301,11 @@ func TestPipelineMessageToModel_FillsOmittedEnabledFromPlan(t *testing.T) {
 }
 
 func TestPipelineMessageToModel_DefaultsEnabledTrueWhenOmittedAndNoPlan(t *testing.T) {
-	msg := &pipelinev1.Pipeline{
+	msg := &pipelinev2.Pipeline{
 		Name:       "p",
 		Contents:   testPipelineAlloyContents,
 		Matchers:   []string{},
-		ConfigType: pipelinev1.ConfigType_CONFIG_TYPE_ALLOY,
+		ConfigType: pipelinev2.ConfigType_CONFIG_TYPE_ALLOY,
 		Enabled:    nil,
 	}
 	ctx := context.Background()
@@ -315,11 +315,11 @@ func TestPipelineMessageToModel_DefaultsEnabledTrueWhenOmittedAndNoPlan(t *testi
 }
 
 func TestPipelineMessageToModel_FillsOmittedConfigTypeFromPlan(t *testing.T) {
-	msg := &pipelinev1.Pipeline{
+	msg := &pipelinev2.Pipeline{
 		Name:       "p",
 		Contents:   testPipelineAlloyContents,
 		Matchers:   []string{},
-		ConfigType: pipelinev1.ConfigType_CONFIG_TYPE_UNSPECIFIED,
+		ConfigType: pipelinev2.ConfigType_CONFIG_TYPE_UNSPECIFIED,
 	}
 	prefs := &pipelineModel{
 		Contents:   NewPipelineConfigValue(testPipelineAlloyContents),
@@ -333,11 +333,11 @@ func TestPipelineMessageToModel_FillsOmittedConfigTypeFromPlan(t *testing.T) {
 }
 
 func TestPipelineMessageToModel_DefaultsConfigTypeAlloyWhenOmittedAndNoPlan(t *testing.T) {
-	msg := &pipelinev1.Pipeline{
+	msg := &pipelinev2.Pipeline{
 		Name:       "p",
 		Contents:   testPipelineAlloyContents,
 		Matchers:   []string{},
-		ConfigType: pipelinev1.ConfigType_CONFIG_TYPE_UNSPECIFIED,
+		ConfigType: pipelinev2.ConfigType_CONFIG_TYPE_UNSPECIFIED,
 	}
 	ctx := context.Background()
 	m, diags := pipelineMessageToModel(ctx, msg, nil)
@@ -348,13 +348,13 @@ func TestPipelineMessageToModel_DefaultsConfigTypeAlloyWhenOmittedAndNoPlan(t *t
 func TestReconcilePipelineModelForApply_TypicalFixtureSecondPassNoOp(t *testing.T) {
 	enabled := true
 	id := "pipe-1"
-	msg := &pipelinev1.Pipeline{
+	msg := &pipelinev2.Pipeline{
 		Name:       "p",
 		Contents:   testPipelineAlloyContents,
 		Matchers:   []string{},
 		Enabled:    &enabled,
 		Id:         &id,
-		ConfigType: pipelinev1.ConfigType_CONFIG_TYPE_ALLOY,
+		ConfigType: pipelinev2.ConfigType_CONFIG_TYPE_ALLOY,
 	}
 	prefs := &pipelineModel{
 		Contents:                 NewPipelineConfigValue(testPipelineAlloyContents),

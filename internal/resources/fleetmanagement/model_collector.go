@@ -3,7 +3,7 @@ package fleetmanagement
 import (
 	"context"
 
-	collectorv1 "github.com/grafana/fleet-management-api/api/gen/proto/go/collector/v1"
+	collectorv2 "github.com/grafana/fleet-management-api/api/gen/proto/go/collector/v2"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -28,7 +28,7 @@ type collectorResourceModel struct {
 	CollectorType    types.String `tfsdk:"collector_type"`
 }
 
-func collectorMessageToDataSourceModel(ctx context.Context, msg *collectorv1.Collector) (*collectorDataSourceModel, diag.Diagnostics) {
+func collectorMessageToDataSourceModel(ctx context.Context, msg *collectorv2.Collector) (*collectorDataSourceModel, diag.Diagnostics) {
 	remoteAttributes, diags := nativeStringMapToTFStringMap(ctx, msg.RemoteAttributes)
 	if diags.HasError() {
 		return nil, diags
@@ -48,7 +48,7 @@ func collectorMessageToDataSourceModel(ctx context.Context, msg *collectorv1.Col
 	}, nil
 }
 
-func collectorMessageToResourceModel(ctx context.Context, msg *collectorv1.Collector) (*collectorResourceModel, diag.Diagnostics) {
+func collectorMessageToResourceModel(ctx context.Context, msg *collectorv2.Collector) (*collectorResourceModel, diag.Diagnostics) {
 	remoteAttributes, diags := nativeStringMapToTFStringMap(ctx, msg.RemoteAttributes)
 	if diags.HasError() {
 		return nil, diags
@@ -62,13 +62,13 @@ func collectorMessageToResourceModel(ctx context.Context, msg *collectorv1.Colle
 	}, nil
 }
 
-func collectorResourceModelToMessage(ctx context.Context, model *collectorResourceModel) (*collectorv1.Collector, diag.Diagnostics) {
+func collectorResourceModelToMessage(ctx context.Context, model *collectorResourceModel) (*collectorv2.Collector, diag.Diagnostics) {
 	remoteAttributes, diags := tfStringMapToNativeStringMap(ctx, model.RemoteAttributes)
 	if diags.HasError() {
 		return nil, diags
 	}
 
-	return &collectorv1.Collector{
+	return &collectorv2.Collector{
 		Id:               model.ID.ValueString(),
 		RemoteAttributes: remoteAttributes,
 		Enabled:          tfBoolToNativeBoolPtr(model.Enabled),
@@ -77,11 +77,11 @@ func collectorResourceModelToMessage(ctx context.Context, model *collectorResour
 }
 
 // collectorTypeToString converts the proto enum to a Terraform-friendly string.
-func collectorTypeToString(ct collectorv1.CollectorType) string {
+func collectorTypeToString(ct collectorv2.CollectorType) string {
 	switch ct {
-	case collectorv1.CollectorType_COLLECTOR_TYPE_ALLOY:
+	case collectorv2.CollectorType_COLLECTOR_TYPE_ALLOY:
 		return ConfigTypeAlloy
-	case collectorv1.CollectorType_COLLECTOR_TYPE_OTEL:
+	case collectorv2.CollectorType_COLLECTOR_TYPE_OTEL:
 		return ConfigTypeOtel
 	default:
 		return ""
@@ -89,14 +89,14 @@ func collectorTypeToString(ct collectorv1.CollectorType) string {
 }
 
 // stringToCollectorType converts a Terraform string to the proto enum.
-func stringToCollectorType(s string) collectorv1.CollectorType {
+func stringToCollectorType(s string) collectorv2.CollectorType {
 	switch s {
 	case ConfigTypeAlloy:
-		return collectorv1.CollectorType_COLLECTOR_TYPE_ALLOY
+		return collectorv2.CollectorType_COLLECTOR_TYPE_ALLOY
 	case ConfigTypeOtel:
-		return collectorv1.CollectorType_COLLECTOR_TYPE_OTEL
+		return collectorv2.CollectorType_COLLECTOR_TYPE_OTEL
 	default:
-		return collectorv1.CollectorType_COLLECTOR_TYPE_UNSPECIFIED
+		return collectorv2.CollectorType_COLLECTOR_TYPE_UNSPECIFIED
 	}
 }
 

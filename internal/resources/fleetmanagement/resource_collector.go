@@ -5,8 +5,8 @@ import (
 	"sync"
 
 	"connectrpc.com/connect"
-	collectorv1 "github.com/grafana/fleet-management-api/api/gen/proto/go/collector/v1"
-	"github.com/grafana/fleet-management-api/api/gen/proto/go/collector/v1/collectorv1connect"
+	collectorv2 "github.com/grafana/fleet-management-api/api/gen/proto/go/collector/v2"
+	"github.com/grafana/fleet-management-api/api/gen/proto/go/collector/v2/collectorv2connect"
 	"github.com/grafana/terraform-provider-grafana/v5/internal/common"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
@@ -37,12 +37,12 @@ var (
 )
 
 type collectorResource struct {
-	client collectorv1connect.CollectorServiceClient
+	client collectorv2connect.CollectorServiceClient
 
 	// Cache for ListCollectors result for plan/refresh
 	cacheMu        sync.Mutex
 	cachePopulated bool
-	collectorCache map[string]*collectorv1.Collector
+	collectorCache map[string]*collectorv2.Collector
 	listErr        error
 }
 
@@ -122,7 +122,7 @@ Required access policy scopes:
 }
 
 func (r *collectorResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	getReq := &collectorv1.GetCollectorRequest{
+	getReq := &collectorv2.GetCollectorRequest{
 		Id: req.ID,
 	}
 	getResp, err := r.client.GetCollector(ctx, connect.NewRequest(getReq))
@@ -161,7 +161,7 @@ func (r *collectorResource) Create(ctx context.Context, req resource.CreateReque
 		return
 	}
 
-	createReq := &collectorv1.CreateCollectorRequest{
+	createReq := &collectorv2.CreateCollectorRequest{
 		Collector: collector,
 	}
 	_, err := r.client.CreateCollector(ctx, connect.NewRequest(createReq))
@@ -173,7 +173,7 @@ func (r *collectorResource) Create(ctx context.Context, req resource.CreateReque
 	// Invalidate cache after mutation
 	r.resetCache()
 
-	getReq := &collectorv1.GetCollectorRequest{
+	getReq := &collectorv2.GetCollectorRequest{
 		Id: collector.Id,
 	}
 	getResp, err := r.client.GetCollector(ctx, connect.NewRequest(getReq))
@@ -206,13 +206,12 @@ func (r *collectorResource) Read(ctx context.Context, req resource.ReadRequest, 
 	// Use cached ListCollectors result for plan/refresh
 	r.cacheMu.Lock()
 	if !r.cachePopulated {
-		listReq := &collectorv1.ListCollectorsRequest{}
-		listResp, err := r.client.ListCollectors(ctx, connect.NewRequest(listReq))
+		collectors, err := listAllCollectors(ctx, r.client)
 		if err != nil {
 			r.listErr = err
 		} else {
-			r.collectorCache = make(map[string]*collectorv1.Collector, len(listResp.Msg.Collectors))
-			for _, collector := range listResp.Msg.Collectors {
+			r.collectorCache = make(map[string]*collectorv2.Collector, len(collectors))
+			for _, collector := range collectors {
 				r.collectorCache[collector.Id] = collector
 			}
 		}
@@ -261,7 +260,7 @@ func (r *collectorResource) Update(ctx context.Context, req resource.UpdateReque
 		return
 	}
 
-	updateReq := &collectorv1.UpdateCollectorRequest{
+	updateReq := &collectorv2.UpdateCollectorRequest{
 		Collector: collector,
 	}
 	_, err := r.client.UpdateCollector(ctx, connect.NewRequest(updateReq))
@@ -273,7 +272,7 @@ func (r *collectorResource) Update(ctx context.Context, req resource.UpdateReque
 	// Invalidate cache after mutation
 	r.resetCache()
 
-	getReq := &collectorv1.GetCollectorRequest{
+	getReq := &collectorv2.GetCollectorRequest{
 		Id: collector.Id,
 	}
 	getResp, err := r.client.GetCollector(ctx, connect.NewRequest(getReq))
@@ -303,7 +302,7 @@ func (r *collectorResource) Delete(ctx context.Context, req resource.DeleteReque
 		return
 	}
 
-	deleteReq := &collectorv1.DeleteCollectorRequest{
+	deleteReq := &collectorv2.DeleteCollectorRequest{
 		Id: data.ID.ValueString(),
 	}
 	_, err := r.client.DeleteCollector(ctx, connect.NewRequest(deleteReq))
