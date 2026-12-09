@@ -9,7 +9,7 @@ require (
 	github.com/fatih/color v1.19.0
 	github.com/go-openapi/runtime v0.33.5
 	github.com/go-openapi/runtime/server-middleware v0.33.5
-	github.com/go-openapi/strfmt v0.27.4
+	github.com/go-openapi/strfmt v0.27.5
 	github.com/google/uuid v1.6.0
 	github.com/grafana/amixr-api-go-client v0.0.37
 	github.com/grafana/authlib/claims v0.0.0-20250120084028-e3328c576437
