@@ -148,17 +148,18 @@ func TestUnitDashboardReadAfterCreate(t *testing.T) {
 		name, operation string
 		post, get       int // final HTTP statuses; zero means no such request is expected
 		denyFirst       int // GETs returning 403 before the final status
+		firstReadDelay  time.Duration
 		cancelAfter     time.Duration
 		wantWait        time.Duration
 	}{
-		{"immediate success", "create", 200, 200, 0, 0, 0},
-		{"read access catches up", "create", 200, 200, 2, 0, 10 * time.Second},
-		{"read stays forbidden", "create", 200, 403, 0, 0, 2 * time.Minute},
-		{"caller cancels", "create", 200, 403, 0, time.Second, time.Second},
-		{"create forbidden", "create", 403, 0, 0, 0, 0},
-		{"read unauthorized", "create", 200, 401, 0, 0, 0},
-		{"refresh forbidden", "read", 0, 403, 0, 0, 0},
-		{"update read forbidden", "update", 200, 403, 0, 0, 0},
+		{"immediate success", "create", 200, 200, 0, 0, 0, 0},
+		{"read access catches up", "create", 200, 200, 2, 0, 0, 10 * time.Second},
+		{"read stays forbidden after a slow first GET", "create", 200, 403, 0, 3 * time.Second, 0, 2 * time.Minute},
+		{"caller cancels", "create", 200, 403, 0, 0, time.Second, time.Second},
+		{"create forbidden", "create", 403, 0, 0, 0, 0, 0},
+		{"read unauthorized", "create", 200, 401, 0, 0, 0, 0},
+		{"refresh forbidden", "read", 0, 403, 0, 0, 0, 0},
+		{"update read forbidden", "update", 200, 403, 0, 0, 0, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -175,6 +176,9 @@ func TestUnitDashboardReadAfterCreate(t *testing.T) {
 					case "GET /api/dashboards/uid/" + uid:
 						gets++
 						require.NotZero(t, tc.get)
+						if gets == 1 {
+							time.Sleep(tc.firstReadDelay)
+						}
 						status := tc.get
 						if gets <= tc.denyFirst {
 							status = http.StatusForbidden

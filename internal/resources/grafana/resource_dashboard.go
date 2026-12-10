@@ -177,8 +177,7 @@ func CreateDashboard(ctx context.Context, d *schema.ResourceData, meta any) diag
 	preferredAPIVersion := preferredDashboardAPIVersion(getDashboardReadConfigJSON(d))
 	var (
 		uid          string
-		readCtx      context.Context
-		cancelRead   context.CancelFunc
+		readDeadline time.Time
 		readResponse *dashboards.GetDashboardByUIDOK
 		postErr      error
 		readErr      error
@@ -191,15 +190,19 @@ func CreateDashboard(ctx context.Context, d *schema.ResourceData, meta any) diag
 		}
 		uid = *resp.Payload.UID
 		d.SetId(MakeOrgResourceID(orgID, uid))
-		readCtx, cancelRead = context.WithTimeout(ctx, 2*time.Minute)
+		readDeadline = time.Now().Add(2 * time.Minute)
+		readCtx, cancel := context.WithDeadline(ctx, readDeadline)
+		defer cancel()
 		readResponse, readErr = readDashboardByUID(readCtx, client, uid, preferredAPIVersion)
 	})
 	if postErr != nil {
 		return diag.FromErr(postErr)
 	}
-	defer cancelRead()
 
 	if isDashboardReadForbidden(readErr) {
+		// Keep the original deadline so the first GET counts toward the retry budget.
+		readCtx, cancel := context.WithDeadline(ctx, readDeadline)
+		defer cancel()
 		readResponse, readErr = retryCreatedDashboardRead(readCtx, client, uid, preferredAPIVersion)
 	}
 	return finishDashboardRead(d, metaClient, orgID, uid, readResponse, readErr)
