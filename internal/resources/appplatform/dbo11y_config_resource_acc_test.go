@@ -7,9 +7,9 @@ import (
 
 	"github.com/grafana/authlib/claims"
 	"github.com/grafana/grafana-app-sdk/resource"
-	"github.com/grafana/terraform-provider-grafana/v4/internal/common"
-	"github.com/grafana/terraform-provider-grafana/v4/internal/resources/appplatform"
-	"github.com/grafana/terraform-provider-grafana/v4/internal/testutils"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/common"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/resources/appplatform"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/testutils"
 	terraformresource "github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 )
@@ -24,7 +24,7 @@ func TestAccDBO11yConfig_basic(t *testing.T) {
 	testutils.CheckCloudInstanceTestsEnabled(t)
 
 	terraformresource.Test(t, terraformresource.TestCase{
-		ProtoV5ProviderFactories: testutils.ProtoV5ProviderFactories,
+		ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
 		PreCheck:                 func() { testAccDeleteDBO11yConfigSingleton(t) },
 		Steps: []terraformresource.TestStep{
 			{

@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	collectorv1 "github.com/grafana/fleet-management-api/api/gen/proto/go/collector/v1"
+	collectorv2 "github.com/grafana/fleet-management-api/api/gen/proto/go/collector/v2"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-framework/types/basetypes"
@@ -15,7 +15,7 @@ func TestCollectorMessageToDataSourceModel(t *testing.T) {
 	id := "test_id"
 	enabled := true
 
-	msg := &collectorv1.Collector{
+	msg := &collectorv2.Collector{
 		Id: id,
 		RemoteAttributes: map[string]string{
 			"key1": "value1",
@@ -26,7 +26,7 @@ func TestCollectorMessageToDataSourceModel(t *testing.T) {
 			"key4": "value4",
 		},
 		Enabled:       &enabled,
-		CollectorType: collectorv1.CollectorType_COLLECTOR_TYPE_ALLOY,
+		CollectorType: collectorv2.CollectorType_COLLECTOR_TYPE_ALLOY,
 	}
 
 	expectedModel := &collectorDataSourceModel{
@@ -59,14 +59,14 @@ func TestCollectorMessageToResourceModel(t *testing.T) {
 	id := "test_id"
 	enabled := true
 
-	msg := &collectorv1.Collector{
+	msg := &collectorv2.Collector{
 		Id: id,
 		RemoteAttributes: map[string]string{
 			"key1": "value1",
 			"key2": "value2",
 		},
 		Enabled:       &enabled,
-		CollectorType: collectorv1.CollectorType_COLLECTOR_TYPE_ALLOY,
+		CollectorType: collectorv2.CollectorType_COLLECTOR_TYPE_ALLOY,
 	}
 
 	expectedModel := &collectorResourceModel{
@@ -105,14 +105,14 @@ func TestCollectorResourceModelToMessage(t *testing.T) {
 		CollectorType: types.StringValue("ALLOY"),
 	}
 
-	expectedMsg := &collectorv1.Collector{
+	expectedMsg := &collectorv2.Collector{
 		Id: id,
 		RemoteAttributes: map[string]string{
 			"key1": "value1",
 			"key2": "value2",
 		},
 		Enabled:       &enabled,
-		CollectorType: collectorv1.CollectorType_COLLECTOR_TYPE_ALLOY,
+		CollectorType: collectorv2.CollectorType_COLLECTOR_TYPE_ALLOY,
 	}
 
 	ctx := context.Background()

@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 
 	v2 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v2"
-	"github.com/grafana/terraform-provider-grafana/v4/internal/common"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/common"
 	"github.com/hashicorp/terraform-plugin-framework-jsontypes/jsontypes"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"

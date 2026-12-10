@@ -28,6 +28,7 @@ body:
       multiple: true
       options:
         - Other (please describe in the issue)
+        - grafana_adaptive_traces_policy (resource)
         - grafana_agento11y_collection (resource)
         - grafana_agento11y_evaluation_rule (resource)
         - grafana_agento11y_evaluator (resource)
@@ -126,6 +127,7 @@ body:
         - grafana_fleet_management_pipeline (resource)
         - grafana_folder (data source)
         - grafana_folder (resource)
+        - grafana_folder_owner (resource)
         - grafana_folder_permission (resource)
         - grafana_folder_permission_item (resource)
         - grafana_folders (data source)

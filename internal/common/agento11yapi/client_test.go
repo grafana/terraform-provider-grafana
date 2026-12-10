@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/grafana/terraform-provider-grafana/v4/internal/util"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/util"
 )
 
 // testClient spins up an httptest server with the given handler and returns a

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/grafana/terraform-provider-grafana/v4/internal/resources/appplatform/integrationschemas"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/resources/appplatform/integrationschemas"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -110,6 +110,12 @@ func dumpFrameworkSchema(ctx context.Context, lines *[]snapshotLine, prefix stri
 		return snapshotLine{path, text}
 	}
 	for name, a := range attrs {
+		if n, ok := a.(schema.SingleNestedAttribute); ok {
+			p := fmt.Sprintf("%s.%s{}", prefix, name)
+			*lines = append(*lines, withKey(p, "object, "+describeFrameworkAttributeFlags(a)))
+			dumpFrameworkSchema(ctx, lines, p, n.Attributes, nil, grafana)
+			continue
+		}
 		p := prefix + "." + name
 		*lines = append(*lines, withKey(p, describeFrameworkAttribute(ctx, a)))
 	}
@@ -129,8 +135,9 @@ func dumpFrameworkSchema(ctx context.Context, lines *[]snapshotLine, prefix stri
 	}
 }
 
-func describeFrameworkAttribute(ctx context.Context, a schema.Attribute) string {
-	parts := []string{frameworkTypeName(a.GetType())}
+// describeFrameworkAttributeFlags lists the required/optional/computed/sensitive flags of a.
+func describeFrameworkAttributeFlags(a schema.Attribute) string {
+	var parts []string
 	switch {
 	case a.IsRequired():
 		parts = append(parts, "required")
@@ -142,6 +149,14 @@ func describeFrameworkAttribute(ctx context.Context, a schema.Attribute) string 
 	}
 	if a.IsSensitive() {
 		parts = append(parts, "sensitive")
+	}
+	return strings.Join(parts, ", ")
+}
+
+func describeFrameworkAttribute(ctx context.Context, a schema.Attribute) string {
+	parts := []string{frameworkTypeName(a.GetType())}
+	if flags := describeFrameworkAttributeFlags(a); flags != "" {
+		parts = append(parts, flags)
 	}
 
 	var validators []string

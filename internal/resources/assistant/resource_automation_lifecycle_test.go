@@ -14,7 +14,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/terraform"
 
-	"github.com/grafana/terraform-provider-grafana/v4/internal/testutils"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/testutils"
 )
 
 // These tests run the real muxed provider through Terraform against a local
@@ -25,7 +25,7 @@ func TestUnitAutomationTerraformScheduleLifecycle(t *testing.T) {
 	config := func(schedule string) string { return f.config(schedule) }
 	manual := config("")
 	resource.UnitTest(t, resource.TestCase{
-		ProtoV5ProviderFactories: testutils.ProtoV5ProviderFactories,
+		ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
 		CheckDestroy:             f.checkDestroyed,
 		Steps: []resource.TestStep{
 			{Config: manual, Check: resource.ComposeTestCheckFunc(
@@ -82,7 +82,7 @@ channel_id = "C_TEST_FIXTURE"
 				resource.TestCheckResourceAttr("grafana_assistant_automation.test", attribute+".1", "failed"),
 			)
 			resource.UnitTest(t, resource.TestCase{
-				ProtoV5ProviderFactories: testutils.ProtoV5ProviderFactories,
+				ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
 				CheckDestroy:             f.checkDestroyed,
 				Steps: []resource.TestStep{
 					{Config: defaults, Check: checkDefaults},
@@ -105,7 +105,7 @@ channel_id = "C_TEST_FIXTURE"
 func TestUnitAutomationTerraformTimezoneRequiresSchedule(t *testing.T) {
 	f := newAutomationFixture(t)
 	resource.UnitTest(t, resource.TestCase{
-		ProtoV5ProviderFactories: testutils.ProtoV5ProviderFactories,
+		ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
 		Steps: []resource.TestStep{{
 			Config:      f.config(`schedule_timezone = "UTC"`),
 			PlanOnly:    true,
@@ -135,7 +135,7 @@ notifications {
 `
 	cleared := f.config(`scope = "tenant"`)
 	resource.UnitTest(t, resource.TestCase{
-		ProtoV5ProviderFactories: testutils.ProtoV5ProviderFactories,
+		ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
 		CheckDestroy:             f.checkDestroyed,
 		Steps: []resource.TestStep{
 			{Config: f.config(full), Check: resource.ComposeTestCheckFunc(
@@ -187,7 +187,7 @@ func TestUnitAutomationTerraformInvalidConfiguration(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newAutomationFixture(t)
 			resource.UnitTest(t, resource.TestCase{
-				ProtoV5ProviderFactories: testutils.ProtoV5ProviderFactories,
+				ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
 				Steps:                    []resource.TestStep{{Config: f.config(tc.config), PlanOnly: true, ExpectError: regexp.MustCompile(tc.message)}},
 			})
 			if err := f.checkWrites(0)(nil); err != nil {
@@ -201,7 +201,7 @@ func TestUnitAutomationTerraformPermissionDenied(t *testing.T) {
 	f := newAutomationFixture(t)
 	f.denyServiceAccount = true
 	resource.UnitTest(t, resource.TestCase{
-		ProtoV5ProviderFactories: testutils.ProtoV5ProviderFactories,
+		ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
 		Steps: []resource.TestStep{{
 			Config:      f.config("scope = \"tenant\"\nexecution_mode = \"service_account\""),
 			ExpectError: regexp.MustCompile(`Grafana organization Admin role is\s+required`),
@@ -232,7 +232,7 @@ triggers = {
   }`, secondID), 1)
 	updated := strings.Replace(both, "grafana/test", "grafana/updated", 1)
 	resource.UnitTest(t, resource.TestCase{
-		ProtoV5ProviderFactories: testutils.ProtoV5ProviderFactories,
+		ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
 		CheckDestroy:             f.checkDestroyed,
 		Steps: []resource.TestStep{
 			{Config: f.config(first), Check: resource.TestCheckResourceAttr("grafana_assistant_automation.test", "triggers."+firstID+".type", "github_event")},
@@ -263,7 +263,7 @@ func TestUnitAutomationTerraformInvalidTriggers(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newAutomationFixture(t)
 			resource.UnitTest(t, resource.TestCase{
-				ProtoV5ProviderFactories: testutils.ProtoV5ProviderFactories,
+				ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
 				Steps:                    []resource.TestStep{{Config: f.config(tc.config), PlanOnly: true, ExpectError: regexp.MustCompile(tc.message)}},
 			})
 		})
@@ -282,7 +282,7 @@ resource "terraform_data" "trigger" {
 }
 `
 	resource.UnitTest(t, resource.TestCase{
-		ProtoV5ProviderFactories: testutils.ProtoV5ProviderFactories,
+		ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
 		CheckDestroy:             f.checkDestroyed,
 		Steps: []resource.TestStep{
 			{Config: config, Check: resource.TestCheckResourceAttr("grafana_assistant_automation.test", "triggers.11111111-1111-4111-8111-111111111111.type", "watcher_finding")},

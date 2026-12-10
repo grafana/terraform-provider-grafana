@@ -4,9 +4,9 @@ import (
 	"context"
 
 	"connectrpc.com/connect"
-	collectorv1 "github.com/grafana/fleet-management-api/api/gen/proto/go/collector/v1"
-	"github.com/grafana/fleet-management-api/api/gen/proto/go/collector/v1/collectorv1connect"
-	"github.com/grafana/terraform-provider-grafana/v4/internal/common"
+	collectorv2 "github.com/grafana/fleet-management-api/api/gen/proto/go/collector/v2"
+	"github.com/grafana/fleet-management-api/api/gen/proto/go/collector/v2/collectorv2connect"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/common"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -18,7 +18,7 @@ var (
 )
 
 type collectorDataSource struct {
-	client collectorv1connect.CollectorServiceClient
+	client collectorv2connect.CollectorServiceClient
 }
 
 func newCollectorDataSource() *common.DataSource {
@@ -95,7 +95,7 @@ func (d *collectorDataSource) Read(ctx context.Context, req datasource.ReadReque
 		return
 	}
 
-	getReq := &collectorv1.GetCollectorRequest{
+	getReq := &collectorv2.GetCollectorRequest{
 		Id: data.ID.ValueString(),
 	}
 	getResp, err := d.client.GetCollector(ctx, connect.NewRequest(getReq))

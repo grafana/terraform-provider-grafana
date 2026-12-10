@@ -15,6 +15,7 @@
 /internal/resources/cloud/**               @grafana/appcore @grafana/appcore-stacks
 
 # internal/common API client libraries
+/internal/common/adaptivetracesapi/**      @grafana/adaptive-telemetry
 /internal/common/agento11yapi/**           @grafana/grafana-assistant-loop
 /internal/common/assistantapi/**           @grafana/grafana-assistant-loop
 /internal/common/cloudintegrationsapi/**   @grafana/cloud-integrations
@@ -29,6 +30,12 @@
 /examples/functions/k6bundle/**            @grafana/k6-backend
 /docs/functions/k6bundle.md               @grafana/k6-backend
 /templates/functions/k6bundle.md.tmpl    @grafana/k6-backend
+
+# adaptive_traces_default_policies function (the last matching rule wins, so these override /internal/functions/** above)
+/internal/functions/adaptive_traces_default_policies*.go  @grafana/adaptive-telemetry
+/examples/functions/adaptive_traces_default_policies/**   @grafana/adaptive-telemetry
+/docs/functions/adaptive_traces_default_policies.md       @grafana/adaptive-telemetry
+/templates/functions/adaptive_traces_default_policies.md.tmpl  @grafana/adaptive-telemetry
 
 # generate tooling
 /cmd/generate/**                           @grafana/platform-monitoring
@@ -54,6 +61,9 @@
 /testdata/appplatform/**                   @grafana/grafana-app-platform-squad
 
 # Auto-generated rules below — do not edit manually.
+
+# internal/resources/adaptivetraces
+/internal/resources/adaptivetraces/**                                            @grafana/adaptive-telemetry
 
 # internal/resources/agento11y
 /internal/resources/agento11y/**                                                 @grafana/grafana-assistant-loop
@@ -162,6 +172,7 @@
 /internal/resources/grafana/resource_data_source_permission*                     @grafana/access-squad
 /internal/resources/grafana/resource_data_source_permission_item*                @grafana/access-squad
 /internal/resources/grafana/resource_folder*                                     @grafana/grafana-search-and-storage
+/internal/resources/grafana/resource_folder_owner*                               @grafana/grafana-search-and-storage
 /internal/resources/grafana/resource_folder_permission*                          @grafana/access-squad
 /internal/resources/grafana/resource_folder_permission_item*                     @grafana/access-squad
 /internal/resources/grafana/resource_library_panel*                              @grafana/dataviz-squad
@@ -251,6 +262,7 @@
 /examples/data-sources/grafana_users/*                                           @grafana/identity-squad
 
 # examples/resources
+/examples/resources/grafana_adaptive_traces_policy/*                             @grafana/adaptive-telemetry
 /examples/resources/grafana_agento11y_collection/*                               @grafana/grafana-assistant-loop
 /examples/resources/grafana_agento11y_evaluation_rule/*                          @grafana/grafana-assistant-loop
 /examples/resources/grafana_agento11y_evaluator/*                                @grafana/grafana-assistant-loop
@@ -330,6 +342,7 @@
 /examples/resources/grafana_fleet_management_collector/*                         @grafana/fleet-management-backend
 /examples/resources/grafana_fleet_management_pipeline/*                          @grafana/fleet-management-backend
 /examples/resources/grafana_folder/*                                             @grafana/grafana-search-and-storage
+/examples/resources/grafana_folder_owner/*                                       @grafana/grafana-search-and-storage
 /examples/resources/grafana_folder_permission/*                                  @grafana/access-squad
 /examples/resources/grafana_folder_permission_item/*                             @grafana/access-squad
 /examples/resources/grafana_frontend_o11y_app/*                                  @grafana/frontend-o11y
@@ -437,6 +450,7 @@
 /docs/data-sources/users.md                                                      @grafana/identity-squad
 
 # docs/resources
+/docs/resources/adaptive_traces_policy.md                                        @grafana/adaptive-telemetry
 /docs/resources/agento11y_collection.md                                          @grafana/grafana-assistant-loop
 /docs/resources/agento11y_evaluation_rule.md                                     @grafana/grafana-assistant-loop
 /docs/resources/agento11y_evaluator.md                                           @grafana/grafana-assistant-loop
@@ -519,6 +533,7 @@
 /docs/resources/fleet_management_collector.md                                    @grafana/fleet-management-backend
 /docs/resources/fleet_management_pipeline.md                                     @grafana/fleet-management-backend
 /docs/resources/folder.md                                                        @grafana/grafana-search-and-storage
+/docs/resources/folder_owner.md                                                  @grafana/grafana-search-and-storage
 /docs/resources/folder_permission.md                                             @grafana/access-squad
 /docs/resources/folder_permission_item.md                                        @grafana/access-squad
 /docs/resources/frontend_o11y_app.md                                             @grafana/frontend-o11y
