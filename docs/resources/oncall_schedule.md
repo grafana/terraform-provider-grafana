@@ -75,6 +75,17 @@ resource "grafana_oncall_schedule" "example_schedule" {
 
   // Optional: specify the team to which the schedule belongs
   team_id = data.grafana_oncall_team.my_team.id
+
+  slack {
+    channel_id = data.grafana_oncall_slack_channel.example_slack_channel.slack_id
+  }
+
+  // Optional: Slack notification settings. They only take effect when the schedule has a Slack channel.
+  notify_oncall_shift_freq = 1     // 0 = never, 1 = each shift
+  mention_oncall_start     = true  // mention users on-call for the current shift
+  mention_oncall_next      = false // mention users on-call for the next shift
+  notify_empty_oncall      = 3     // 0 = notify channel, 1 = mention previous shift, 2 = post without mentions, 3 = do nothing
+  enabled_reports          = [1]   // 1 = gaps report, 2 = empty shifts report, [] = none
 }
 ```
 
@@ -89,9 +100,14 @@ resource "grafana_oncall_schedule" "example_schedule" {
 ### Optional
 
 - `enable_web_overrides` (Boolean) Enable overrides via web UI (it will ignore ical_url_overrides).
+- `enabled_reports` (Set of Number) The Slack reports to post to the schedule's Slack channel. `1` is the gaps report (periods with no one on-call) and `2` is the empty shifts report (shifts without valid users). Set to `[]` to disable both. Only takes effect when the schedule has a Slack channel. The API default is `[1, 2]`.
 - `ical_url_overrides` (String) The URL of external iCal calendar which override primary events.
 - `ical_url_primary` (String) The URL of the external calendar iCal file.
 - `labels` (Set of Object) Key and value names of labels assigned to this schedule. Omit labels to preserve existing labels, or set `labels = []` to clear them. (see [below for nested schema](#nestedatt--labels))
+- `mention_oncall_next` (Boolean) Whether shift notifications mention the users on-call for the next shift (`true`) or list them without a mention (`false`). Only takes effect when the schedule has a Slack channel. The API default is `false`.
+- `mention_oncall_start` (Boolean) Whether shift notifications mention the users on-call for the current shift (`true`) or list them without a mention (`false`). Only takes effect when the schedule has a Slack channel. The API default is `true`.
+- `notify_empty_oncall` (Number) What to post to the schedule's Slack channel when no one is on-call. `0` notifies everyone in the channel, `1` mentions the person from the previous shift, `2` posts a message about the empty shift without mentions and `3` does nothing. `2` and `3` also turn off the upcoming-shift missing-users warning. Only takes effect when the schedule has a Slack channel. The API default is `0`.
+- `notify_oncall_shift_freq` (Number) How often to post on-call shift notifications to the schedule's Slack channel. `0` is never and `1` is each shift. `0` also turns off the empty-shift message and the upcoming-shift missing-users warning. Only takes effect when the schedule has a Slack channel. The API default is `1`.
 - `shifts` (Set of String) The list of ID's of on-call shifts.
 - `slack` (Block List, Max: 1) The Slack-specific settings for a schedule. (see [below for nested schema](#nestedblock--slack))
 - `team_id` (String) The ID of the OnCall team (using the `grafana_oncall_team` datasource).
