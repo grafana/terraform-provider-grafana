@@ -377,6 +377,7 @@ var (
 				Description:  "Check fails if the response body is not compressed using this compression algorithm. One of `none`, `identity`, `br`, `gzip`, `deflate`.",
 				Type:         schema.TypeString,
 				Optional:     true,
+				Default:      sm.CompressionAlgorithm_none.String(),
 				ValidateFunc: validation.StringInSlice(slices.Collect(maps.Keys(sm.CompressionAlgorithm_value)), false),
 			},
 			"cache_busting_query_param_name": {
@@ -1053,12 +1054,7 @@ func resourceCheckRead(ctx context.Context, d *schema.ResourceData, c *smapi.Cli
 				},
 			)
 		}
-		// The default compression "none" is the same as omitting the value.
-		// Since this value is usually not explicitly set, omit when set to "none"
-		var compression string
-		if chk.Settings.Http.Compression != sm.CompressionAlgorithm_none {
-			compression = chk.Settings.Http.Compression.String()
-		}
+		compression := chk.Settings.Http.Compression.String()
 		headerMatch := func(hms []sm.HeaderMatch) *schema.Set {
 			hmSet := schema.NewSet(
 				schema.HashResource(syntheticMonitoringCheckSettingsHTTPHeaderMatch),
