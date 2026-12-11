@@ -108,6 +108,8 @@ func generateGrafanaResources(ctx context.Context, cfg *Config, stack stack, gen
 	}
 	if err := postprocessing.ReplaceReferences(generatedFilename("resources.tf"), plannedState, []string{
 		"*.org_id=grafana_organization.id",
+		// Permissions read team_id back as the bare team ID, which is grafana_team.team_id, not grafana_team.id ("<orgID>:<teamID>").
+		"*.permissions.team_id=grafana_team.team_id",
 	}); err != nil {
 		return failure(err)
 	}
