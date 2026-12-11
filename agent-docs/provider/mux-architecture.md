@@ -14,7 +14,7 @@ main.go
               │     implements provider.Provider (v6 protocol)
               │     ├── Resources():    pluginFrameworkResources() + appplatform
               │     ├── DataSources():  pluginFrameworkDataSources()
-              │     └── Functions():    k6bundle
+              │     └── Functions():    k6bundle, adaptive_traces_default_policies
               │           │
               │           └── providerserver.NewProtocol6(FrameworkProvider)
               │

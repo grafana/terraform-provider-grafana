@@ -27,6 +27,12 @@
 /docs/functions/k6bundle.md               @grafana/k6-backend
 /templates/functions/k6bundle.md.tmpl    @grafana/k6-backend
 
+# adaptive_traces_default_policies function (the last matching rule wins, so these override /internal/functions/** above)
+/internal/functions/adaptive_traces_default_policies*.go  @grafana/adaptive-telemetry
+/examples/functions/adaptive_traces_default_policies/**   @grafana/adaptive-telemetry
+/docs/functions/adaptive_traces_default_policies.md       @grafana/adaptive-telemetry
+/templates/functions/adaptive_traces_default_policies.md.tmpl  @grafana/adaptive-telemetry
+
 # generate tooling
 /cmd/generate/**                           @grafana/platform-monitoring
 /cmd/without-lister/**                     @grafana/platform-monitoring
