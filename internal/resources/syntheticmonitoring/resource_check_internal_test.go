@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 
 	sm "github.com/grafana/synthetic-monitoring-agent/pkg/pb/synthetic_monitoring"
@@ -240,5 +241,58 @@ func TestUnitCheck_tcpQueryResponseOrder(t *testing.T) {
 	}
 	if !slices.Equal(read, want) {
 		t.Fatalf("Read stored steps %q, want %q", read, want)
+	}
+}
+
+// TestUnitCheck_compressionNoneNoDrift checks that compression = "none" does
+// not produce a diff after a refresh. The API stores "none" as the default,
+// and Read omits it from state, so config and state must compare equal.
+func TestUnitCheck_compressionNoneNoDrift(t *testing.T) {
+	for _, compression := range []string{"none", ""} {
+		t.Run("config_"+compression, func(t *testing.T) {
+			httpCfg := map[string]any{"method": "GET"}
+			if compression != "" {
+				httpCfg["compression"] = compression
+			}
+			cfg := map[string]any{
+				"job":      "test",
+				"target":   "https://example.com",
+				"probes":   []any{1},
+				"settings": []any{map[string]any{"http": []any{httpCfg}}},
+			}
+			r := resourceCheck().Schema
+			d := schema.TestResourceDataRaw(t, r.Schema, cfg)
+			check, err := makeCheck(d)
+			if err != nil {
+				t.Fatalf("makeCheck returned unexpected error: %v", err)
+			}
+			if check.Settings.Http.Compression != sm.CompressionAlgorithm_none {
+				t.Fatalf("makeCheck sent compression %v, want none", check.Settings.Http.Compression)
+			}
+
+			check.Id = 1234
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				_ = json.NewEncoder(w).Encode(check.Check)
+			}))
+			t.Cleanup(srv.Close)
+
+			d = r.Data(&terraform.InstanceState{ID: "1234"})
+			if diags := resourceCheckRead(context.Background(), d, smapi.NewClient(srv.URL, "token", srv.Client())); diags.HasError() {
+				t.Fatalf("Read returned unexpected error: %v", diags)
+			}
+
+			diff, err := r.Diff(context.Background(), d.State(), terraform.NewResourceConfigRaw(cfg), nil)
+			if err != nil {
+				t.Fatalf("Diff returned unexpected error: %v", err)
+			}
+			if diff == nil {
+				return
+			}
+			for k, v := range diff.Attributes {
+				if strings.Contains(k, "compression") {
+					t.Errorf("unexpected diff for %s: %q -> %q", k, v.Old, v.New)
+				}
+			}
+		})
 	}
 }
