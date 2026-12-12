@@ -102,6 +102,11 @@ func Provider(version string) *schema.Provider {
 				Optional:    true,
 				Description: "Skip TLS certificate verification. May alternatively be set via the `GRAFANA_INSECURE_SKIP_VERIFY` environment variable.",
 			},
+			"auth_proxy_session": {
+				Type:        schema.TypeBool,
+				Optional:    true,
+				Description: "Set to `true` when Grafana sits behind an authenticating proxy that keeps a session in cookies, for example one that checks the client certificate and redirects through an identity provider. The provider then keeps the proxy's cookies and sends `GET /api/user` when it is configured, so the session exists before any resource is changed. May alternatively be set via the `GRAFANA_AUTH_PROXY_SESSION` environment variable.",
+			},
 
 			"cloud_access_policy_token": {
 				Type:        schema.TypeString,
@@ -295,6 +300,7 @@ func configure(version string, p *schema.Provider) func(context.Context, *schema
 			TLSCert:                    stringValueOrNull(d, "tls_cert"),
 			CACert:                     stringValueOrNull(d, "ca_cert"),
 			InsecureSkipVerify:         boolValueOrNull(d, "insecure_skip_verify"),
+			AuthProxySession:           boolValueOrNull(d, "auth_proxy_session"),
 			CloudAccessPolicyToken:     stringValueOrNull(d, "cloud_access_policy_token"),
 			CloudAPIURL:                stringValueOrNull(d, "cloud_api_url"),
 			SMAccessToken:              stringValueOrNull(d, "sm_access_token"),

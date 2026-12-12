@@ -13,6 +13,7 @@ import (
 
 	onCallAPI "github.com/grafana/amixr-api-go-client"
 	"github.com/grafana/grafana-app-sdk/resource"
+	"github.com/grafana/grafana-openapi-client-go/models"
 	v2 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v2"
 	"github.com/grafana/incident-go"
 	"github.com/grafana/terraform-provider-grafana/v5/internal/common"
@@ -187,7 +188,7 @@ func TestCreateGrafanaAppPlatformClientCanOverrideOrg(t *testing.T) {
 				StackID: types.Int64Value(tc.stackID),
 			}
 
-			require.NoError(t, createGrafanaAppPlatformClient(client, cfg))
+			require.NoError(t, createGrafanaAppPlatformClient(client, cfg, nil))
 			assert.Equal(t, tc.want, client.CanOverrideOrg)
 		})
 	}
@@ -694,4 +695,79 @@ func TestAppPlatformClient_forwardsHeaders(t *testing.T) {
 	req.Equal("Bearer my-api-key", receivedHeaders.Get("Authorization"))
 	req.Equal("true", receivedHeaders.Get("Grafana-Terraform-Provider"))
 	req.Equal("42", receivedHeaders.Get("X-Grafana-Org-Id"))
+}
+
+// newFakeAuthProxy serves Grafana behind a fake auth proxy: a request without the
+// session cookie is redirected to /login, which sets the cookie and redirects back.
+// With loginPage, /login shows a login page instead. It counts the logins.
+func newFakeAuthProxy(t *testing.T, loginPage bool) (*httptest.Server, *atomic.Int32) {
+	t.Helper()
+	var logins atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, noSession := r.Cookie("proxy_session")
+		switch {
+		case r.URL.Path == "/login":
+			logins.Add(1)
+			if loginPage {
+				w.Header().Set("Content-Type", "text/html")
+				return
+			}
+			http.SetCookie(w, &http.Cookie{Name: "proxy_session", Value: "ok", Path: "/"})
+			http.Redirect(w, r, r.URL.Query().Get("return"), http.StatusFound)
+		case noSession != nil:
+			http.Redirect(w, r, "/login?return="+url.QueryEscape(r.URL.RequestURI()), http.StatusFound)
+		case r.URL.Path == "/api/user", r.URL.Path == "/api/folders":
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{}`))
+		default: // App Platform: not found
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"kind":"Status","apiVersion":"v1","status":"Failure","reason":"NotFound","code":404}`))
+		}
+	}))
+	t.Cleanup(srv.Close)
+	return srv, &logins
+}
+
+func authProxySessionConfig(srv *httptest.Server, enabled bool) ProviderConfig {
+	return ProviderConfig{
+		URL:              types.StringValue(srv.URL),
+		Auth:             types.StringValue("admin:secret"),
+		AuthProxySession: types.BoolValue(enabled),
+	}
+}
+
+func TestAuthProxySessionSharedByGrafanaClients(t *testing.T) {
+	srv, logins := newFakeAuthProxy(t, false)
+
+	c, err := CreateClients(authProxySessionConfig(srv, true))
+	require.NoError(t, err)
+	require.EqualValues(t, 1, logins.Load(), "the warm-up logs in")
+
+	// Every Grafana client reuses the session instead of logging in again.
+	_, err = c.GrafanaAPI.Folders.CreateFolder(&models.CreateFolderCommand{Title: "folder"})
+	require.NoError(t, err)
+	_, err = c.GrafanaAPI.WithOrgID(2).Folders.CreateFolder(&models.CreateFolderCommand{Title: "folder"})
+	require.NoError(t, err)
+	dashboards, err := c.GrafanaAppPlatformAPI.ClientFor(v2.DashboardKind())
+	require.NoError(t, err)
+	_, err = dashboards.Get(context.Background(), resource.Identifier{Namespace: "default", Name: "identifier"})
+	require.True(t, errors.IsNotFound(err), "unexpected error: %v", err)
+
+	assert.EqualValues(t, 1, logins.Load())
+}
+
+func TestAuthProxySessionFailedLogin(t *testing.T) {
+	srv, _ := newFakeAuthProxy(t, true)
+
+	_, err := CreateClients(authProxySessionConfig(srv, true))
+	require.ErrorContains(t, err, "the auth proxy login did not complete")
+}
+
+func TestAuthProxySessionDisabled(t *testing.T) {
+	srv, logins := newFakeAuthProxy(t, false)
+
+	_, err := CreateClients(authProxySessionConfig(srv, false))
+	require.NoError(t, err)
+	assert.Zero(t, logins.Load())
 }

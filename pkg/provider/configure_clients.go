@@ -9,7 +9,9 @@ import (
 	"maps"
 	"math"
 	"math/rand/v2"
+	"mime"
 	"net/http"
+	"net/http/cookiejar"
 	"net/url"
 	"os"
 	"strconv"
@@ -21,6 +23,7 @@ import (
 	assertsapi "github.com/grafana/grafana-asserts-public-clients/go/gcom"
 	"github.com/grafana/grafana-com-public-clients/go/gcom"
 	goapi "github.com/grafana/grafana-openapi-client-go/client"
+	"github.com/grafana/grafana-openapi-client-go/pkg/transport"
 	"github.com/grafana/incident-go"
 	"github.com/grafana/k6-cloud-openapi-client-go/k6"
 	"github.com/grafana/machine-learning-go-client/mlapi"
@@ -28,6 +31,7 @@ import (
 	SMAPI "github.com/grafana/synthetic-monitoring-api-go-client"
 	appplatformclient "github.com/grafana/terraform-provider-grafana/v5/internal/resources/appplatform/client"
 	"github.com/hashicorp/go-cleanhttp"
+	"golang.org/x/net/publicsuffix"
 
 	"k8s.io/client-go/rest"
 
@@ -132,13 +136,23 @@ func CreateClients(providerConfig ProviderConfig) (*common.Client, error) {
 }
 
 func createGrafanaURLClients(client *common.Client, providerConfig ProviderConfig) error {
-	if err := createGrafanaAPIClient(client, providerConfig); err != nil {
+	// With an auth proxy session, the clients that talk to the Grafana URL share
+	// one cookie jar, so the session established below serves all of them.
+	var jar http.CookieJar
+	if providerConfig.AuthProxySession.ValueBool() {
+		var err error
+		if jar, err = cookiejar.New(&cookiejar.Options{PublicSuffixList: publicsuffix.List}); err != nil {
+			return err
+		}
+	}
+
+	if err := createGrafanaAPIClient(client, providerConfig, jar); err != nil {
 		return err
 	}
 	if err := createCloudIntegrationsClient(client, providerConfig); err != nil {
 		return err
 	}
-	if err := createGrafanaAppPlatformClient(client, providerConfig); err != nil {
+	if err := createGrafanaAppPlatformClient(client, providerConfig, jar); err != nil {
 		return err
 	}
 	if err := createMLClient(client, providerConfig); err != nil {
@@ -151,10 +165,39 @@ func createGrafanaURLClients(client *common.Client, providerConfig ProviderConfi
 	if err := createAssistantClient(client, providerConfig); err != nil {
 		return err
 	}
-	return createAgento11yClient(client, providerConfig)
+	if err := createAgento11yClient(client, providerConfig); err != nil {
+		return err
+	}
+
+	if jar != nil {
+		return warmUpAuthProxySession(client)
+	}
+	return nil
 }
 
-func createGrafanaAPIClient(client *common.Client, providerConfig ProviderConfig) error {
+// warmUpAuthProxySession establishes the auth proxy session with a GET, so that
+// no create or update is the request that gets redirected to the identity provider.
+func warmUpAuthProxySession(client *common.Client) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, client.GrafanaSubpath("/api/user"), nil)
+	if err != nil {
+		return err
+	}
+	resp, err := client.GrafanaHTTPClient.Do(req)
+	if err != nil {
+		return fmt.Errorf("auth proxy session: GET /api/user failed: %w", err)
+	}
+	defer resp.Body.Close()
+
+	if mediaType, _, _ := mime.ParseMediaType(resp.Header.Get("Content-Type")); mediaType != "application/json" {
+		return fmt.Errorf("auth proxy session: GET /api/user returned status %d with content type %q instead of JSON from Grafana: the auth proxy login did not complete", resp.StatusCode, mediaType)
+	}
+	return nil
+}
+
+func createGrafanaAPIClient(client *common.Client, providerConfig ProviderConfig, jar http.CookieJar) error {
 	tlsClientConfig, err := parseTLSconfig(providerConfig)
 	if err != nil {
 		return err
@@ -206,10 +249,31 @@ func createGrafanaAPIClient(client *common.Client, providerConfig ProviderConfig
 		return err
 	}
 	cfg.HTTPHeaders["User-Agent"] = providerConfig.UserAgent.ValueString()
+	if jar != nil {
+		cfg.Client = newAuthProxyOpenAPIHTTPClient(&cfg, jar)
+	}
 	client.GrafanaAPI = goapi.NewHTTPClientWithConfig(strfmt.Default, &cfg)
 	client.GrafanaAPIConfig = &cfg
 
 	return nil
+}
+
+// newAuthProxyOpenAPIHTTPClient builds the OpenAPI client's http.Client with the jar.
+// The OpenAPI runtime ignores its own transport when TransportConfig.Client is set,
+// so the TLS settings, retries and headers are set up here instead.
+func newAuthProxyOpenAPIHTTPClient(cfg *goapi.TransportConfig, jar http.CookieJar) *http.Client {
+	base := http.DefaultTransport.(*http.Transport).Clone()
+	base.TLSClientConfig = cfg.TLSConfig
+	return &http.Client{
+		Jar: jar,
+		Transport: &transport.RetryableTransport{
+			Transport:        base,
+			NumRetries:       cfg.NumRetries,
+			RetryTimeout:     cfg.RetryTimeout,
+			RetryStatusCodes: cfg.RetryStatusCodes,
+			HTTPHeaders:      cfg.HTTPHeaders,
+		},
+	}
 }
 
 func createCloudIntegrationsClient(client *common.Client, providerConfig ProviderConfig) error {
@@ -238,7 +302,7 @@ func createCloudIntegrationsClient(client *common.Client, providerConfig Provide
 	return nil
 }
 
-func createGrafanaAppPlatformClient(client *common.Client, cfg ProviderConfig) error {
+func createGrafanaAppPlatformClient(client *common.Client, cfg ProviderConfig, jar http.CookieJar) error {
 	rcfg := rest.Config{
 		UserAgent: cfg.UserAgent.ValueString(),
 		Host:      cfg.URL.ValueString(),
@@ -307,16 +371,18 @@ func createGrafanaAppPlatformClient(client *common.Client, cfg ProviderConfig) e
 	// The round-tripper injects auth + common headers.
 	roundTripper := newGrafanaHTTPRoundTripper(tlsConfig, userInfo, apiKey, client.GrafanaOrgID, providerHeaders)
 	// we then wrap it with a retry-able client.
-	client.GrafanaHTTPClient = getRetryClientFrom(cfg, &http.Client{Transport: roundTripper})
+	client.GrafanaHTTPClient = getRetryClientFrom(cfg, &http.Client{Transport: roundTripper, Jar: jar})
 
 	// Auth credentials are set in the `rest.Config` struct. Here, we're just
 	// using the grafanaHTTPRoundTripper as a way to inject common headers to
-	// k8s requests.
+	// k8s requests. client-go's http.Client has no jar, so the round-tripper
+	// keeps the auth proxy cookies.
 	rcfg.Wrap(func(rt http.RoundTripper) http.RoundTripper {
 		return &grafanaHTTPRoundTripper{
 			base:         rt,
 			orgID:        client.GrafanaOrgID,
 			extraHeaders: providerHeaders,
+			jar:          jar,
 		}
 	})
 
@@ -894,6 +960,8 @@ type grafanaHTTPRoundTripper struct {
 	apiKey       string
 	extraHeaders map[string]string
 	orgID        int64
+	// jar, when set, keeps cookies for http.Clients without a jar of their own (client-go).
+	jar http.CookieJar
 }
 
 func (rt *grafanaHTTPRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
@@ -912,7 +980,17 @@ func (rt *grafanaHTTPRoundTripper) RoundTrip(req *http.Request) (*http.Response,
 		req.SetBasicAuth(rt.userInfo.Username(), password)
 	}
 
-	return rt.base.RoundTrip(req)
+	if rt.jar == nil {
+		return rt.base.RoundTrip(req)
+	}
+	for _, cookie := range rt.jar.Cookies(req.URL) {
+		req.AddCookie(cookie)
+	}
+	resp, err := rt.base.RoundTrip(req)
+	if err == nil {
+		rt.jar.SetCookies(req.URL, resp.Cookies())
+	}
+	return resp, err
 }
 
 func getRetryClient(providerConfig ProviderConfig) *http.Client {
