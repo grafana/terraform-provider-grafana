@@ -4,9 +4,12 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
@@ -14,6 +17,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"golang.org/x/mod/semver"
+	"k8s.io/apimachinery/pkg/util/wait"
 
 	goapi "github.com/grafana/grafana-openapi-client-go/client"
 	"github.com/grafana/grafana-openapi-client-go/client/dashboards"
@@ -37,7 +41,7 @@ Manages Grafana dashboards.
 * [HTTP API (new Kubernetes-style API, recommended for Grafana 13 and later)](https://grafana.com/docs/grafana/latest/developers/http_api/dashboard/)
 `,
 
-		CreateContext: common.WithDashboardMutex[schema.CreateContextFunc](CreateDashboard),
+		CreateContext: CreateDashboard,
 		ReadContext:   ReadDashboard,
 		UpdateContext: common.WithDashboardMutex[schema.UpdateContextFunc](UpdateDashboard),
 		DeleteContext: common.WithDashboardMutex[schema.DeleteContextFunc](DeleteDashboard),
@@ -169,21 +173,49 @@ func CreateDashboard(ctx context.Context, d *schema.ResourceData, meta any) diag
 		}
 	}
 
-	resp, err := client.Dashboards.PostDashboard(&dashboard)
-	if err != nil {
-		return diag.FromErr(err)
+	metaClient := meta.(*common.Client)
+	preferredAPIVersion := preferredDashboardAPIVersion(getDashboardReadConfigJSON(d))
+	var (
+		uid          string
+		readDeadline time.Time
+		readResponse *dashboards.GetDashboardByUIDOK
+		postErr      error
+		readErr      error
+	)
+	metaClient.WithDashboardLock(func() {
+		resp, err := client.Dashboards.PostDashboard(&dashboard)
+		if err != nil {
+			postErr = err
+			return
+		}
+		uid = *resp.Payload.UID
+		d.SetId(MakeOrgResourceID(orgID, uid))
+		readDeadline = time.Now().Add(2 * time.Minute)
+		readCtx, cancel := context.WithDeadline(ctx, readDeadline)
+		defer cancel()
+		readResponse, readErr = readDashboardByUID(readCtx, client, uid, preferredAPIVersion)
+	})
+	if postErr != nil {
+		return diag.FromErr(postErr)
 	}
-	d.SetId(MakeOrgResourceID(orgID, *resp.Payload.UID))
-	return ReadDashboard(ctx, d, meta)
+
+	if isDashboardReadForbidden(readErr) {
+		// Keep the original deadline so the first GET counts toward the retry budget.
+		readCtx, cancel := context.WithDeadline(ctx, readDeadline)
+		defer cancel()
+		readResponse, readErr = retryCreatedDashboardRead(readCtx, client, uid, preferredAPIVersion)
+	}
+	return finishDashboardRead(d, metaClient, orgID, uid, readResponse, readErr)
 }
 
 func ReadDashboard(ctx context.Context, d *schema.ResourceData, meta any) diag.Diagnostics {
-	metaClient := meta.(*common.Client)
 	client, orgID, uid := OAPIClientFromExistingOrgResource(meta, d.Id())
-
 	preferredAPIVersion := preferredDashboardAPIVersion(getDashboardReadConfigJSON(d))
-
 	resp, err := readDashboardByUID(ctx, client, uid, preferredAPIVersion)
+	return finishDashboardRead(d, meta.(*common.Client), orgID, uid, resp, err)
+}
+
+func finishDashboardRead(d *schema.ResourceData, metaClient *common.Client, orgID int64, uid string, resp *dashboards.GetDashboardByUIDOK, err error) diag.Diagnostics {
 	if err, shouldReturn := common.CheckReadError("dashboard", d, err); shouldReturn {
 		return err
 	}
@@ -308,6 +340,30 @@ func extractDashboardAPIVersion(apiVersion string) string {
 	}
 
 	return ""
+}
+
+func isDashboardReadForbidden(err error) bool {
+	var status runtime.ClientResponseStatus
+	return errors.As(err, &status) && status.IsCode(http.StatusForbidden)
+}
+
+// A successful create can return a UID before the writer has read access to it.
+// Wait before the next GET, outside the dashboard lock, without repeating the POST.
+func retryCreatedDashboardRead(ctx context.Context, client *goapi.GrafanaHTTPAPI, uid, preferredAPIVersion string) (*dashboards.GetDashboardByUIDOK, error) {
+	var resp *dashboards.GetDashboardByUIDOK
+	err := wait.PollUntilContextCancel(ctx, 5*time.Second, false, func(ctx context.Context) (bool, error) {
+		var err error
+		resp, err = readDashboardByUID(ctx, client, uid, preferredAPIVersion)
+		if isDashboardReadForbidden(err) {
+			return false, nil
+		}
+		return err == nil, err
+	})
+	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+		// The caller adds the resource ID. Do not include the response body.
+		return nil, fmt.Errorf("GET after dashboard creation returned HTTP 403: %w", err)
+	}
+	return resp, err
 }
 
 func readDashboardByUID(ctx context.Context, client *goapi.GrafanaHTTPAPI, uid, preferredAPIVersion string) (*dashboards.GetDashboardByUIDOK, error) {

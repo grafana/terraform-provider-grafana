@@ -2,13 +2,23 @@ package grafana
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
+	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+	goapi "github.com/grafana/grafana-openapi-client-go/client"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/common"
+	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
+	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
+	"github.com/stretchr/testify/require"
 )
 
 func TestIsKubernetesStyleDashboard(t *testing.T) {
@@ -130,6 +140,177 @@ func TestReadDashboardByUIDParamsWriteToRequest(t *testing.T) {
 	if req.timeout != 30*time.Second {
 		t.Fatalf("expected default timeout to be set, got %s", req.timeout)
 	}
+}
+
+func TestUnitDashboardReadAfterCreate(t *testing.T) {
+	const uid = "server-assigned"
+	for _, tc := range []struct {
+		name, operation string
+		post, get       int // final HTTP statuses; zero means no such request is expected
+		denyFirst       int // GETs returning 403 before the final status
+		firstReadDelay  time.Duration
+		cancelAfter     time.Duration
+		wantWait        time.Duration
+	}{
+		{"immediate success", "create", 200, 200, 0, 0, 0, 0},
+		{"read access catches up", "create", 200, 200, 2, 0, 0, 10 * time.Second},
+		{"read stays forbidden after a slow first GET", "create", 200, 403, 0, 3 * time.Second, 0, 2 * time.Minute},
+		{"caller cancels", "create", 200, 403, 0, 0, time.Second, time.Second},
+		{"create forbidden", "create", 403, 0, 0, 0, 0, 0},
+		{"read unauthorized", "create", 200, 401, 0, 0, 0, 0},
+		{"refresh forbidden", "read", 0, 403, 0, 0, 0, 0},
+		{"update read forbidden", "update", 200, 403, 0, 0, 0, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				posts, gets := 0, 0
+				client := newDashboardTestClient(func(w http.ResponseWriter, r *http.Request) {
+					w.Header().Set("Content-Type", "application/json")
+					switch r.Method + " " + r.URL.Path {
+					case "POST /api/dashboards/db":
+						posts++
+						require.Equal(t, 1, posts, "must not repeat the dashboard POST")
+						require.NotZero(t, tc.post)
+						w.WriteHeader(tc.post)
+						fmt.Fprintf(w, `{"uid":%q,"message":"write"}`, uid)
+					case "GET /api/dashboards/uid/" + uid:
+						gets++
+						require.NotZero(t, tc.get)
+						if gets == 1 {
+							time.Sleep(tc.firstReadDelay)
+						}
+						status := tc.get
+						if gets <= tc.denyFirst {
+							status = http.StatusForbidden
+						}
+						w.WriteHeader(status)
+						if status == http.StatusOK {
+							fmt.Fprintf(w, `{"meta":{},"dashboard":{"id":42,"version":1,"uid":%q,"title":"test"}}`, uid)
+						} else {
+							fmt.Fprint(w, `{"message":"private-response-detail"}`)
+						}
+					default:
+						t.Fatalf("unexpected request: %s %s", r.Method, r.URL.Path)
+					}
+				})
+				res := resourceDashboard().Schema
+				d := schema.TestResourceDataRaw(t, res.Schema, map[string]any{"config_json": `{"title":"test"}`})
+				var run func(context.Context, *schema.ResourceData, any) diag.Diagnostics = res.CreateContext
+				if tc.operation != "create" {
+					d.SetId(MakeOrgResourceID(1, uid))
+					if tc.operation == "read" {
+						run = res.ReadContext
+					} else {
+						run = res.UpdateContext
+					}
+				}
+				ctx, cancel := context.WithCancel(t.Context())
+				defer cancel()
+				if tc.cancelAfter > 0 {
+					time.AfterFunc(tc.cancelAfter, cancel)
+				}
+				start := time.Now()
+				diags := run(ctx, d, client)
+				require.Equal(t, tc.get != 200, diags.HasError(), "%v", diags)
+				require.Equal(t, tc.wantWait, time.Since(start))
+				require.Equal(t, tc.post != 0, posts == 1)
+				require.Equal(t, tc.get != 0, gets > 0)
+				if tc.get == 200 {
+					require.Equal(t, tc.denyFirst+1, gets)
+					require.Equal(t, uid, d.Get("uid"))
+					require.Equal(t, 42, d.Get("dashboard_id"))
+				}
+				if tc.get == 403 && tc.operation == "create" {
+					require.Contains(t, diags[0].Summary, "GET after dashboard creation returned HTTP 403")
+					require.Contains(t, diags[0].Summary, uid)
+					require.NotContains(t, diags[0].Summary, "private-response-detail")
+				}
+			})
+		})
+	}
+}
+
+func TestUnitDashboardReadAfterCreateDoesNotBlockOtherCreates(t *testing.T) {
+	firstForbidden := make(chan struct{})
+	var signalForbidden sync.Once
+	client := newDashboardTestClient(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.Method + " " + r.URL.Path {
+		case "POST /api/dashboards/db":
+			var body struct {
+				Dashboard struct{ UID string }
+			}
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+				t.Errorf("decode dashboard POST: %v", err)
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			fmt.Fprintf(w, `{"uid":%q}`, body.Dashboard.UID)
+		case "GET /api/dashboards/uid/a":
+			w.WriteHeader(http.StatusForbidden)
+			fmt.Fprint(w, `{"message":"forbidden"}`)
+			signalForbidden.Do(func() { close(firstForbidden) })
+		case "GET /api/dashboards/uid/b":
+			fmt.Fprint(w, `{"meta":{},"dashboard":{"id":42,"version":1,"uid":"b","title":"test"}}`)
+		default:
+			t.Errorf("unexpected request: %s %s", r.Method, r.URL.Path)
+			w.WriteHeader(http.StatusNotFound)
+		}
+	})
+	res := resourceDashboard().Schema
+	a := schema.TestResourceDataRaw(t, res.Schema, map[string]any{"config_json": `{"title":"test","uid":"a"}`})
+	b := schema.TestResourceDataRaw(t, res.Schema, map[string]any{"config_json": `{"title":"test","uid":"b"}`})
+
+	// Use wall time for the failure bound: a goroutine waiting on a sync.Mutex
+	// would prevent a synctest bubble's clock from advancing.
+	deadline, stop := context.WithTimeout(t.Context(), 5*time.Second)
+	defer stop()
+	ctx, cancel := context.WithCancel(t.Context())
+	var creates sync.WaitGroup
+	defer func() {
+		cancel()
+		creates.Wait()
+	}()
+	aDone := make(chan diag.Diagnostics, 1)
+	creates.Go(func() { aDone <- res.CreateContext(ctx, a, client) })
+	select {
+	case <-firstForbidden:
+	case diags := <-aDone:
+		t.Fatalf("dashboard a finished before its first 403: %v", diags)
+	case <-deadline.Done():
+		t.Fatal("dashboard a did not reach its first 403")
+	}
+
+	bDone := make(chan diag.Diagnostics, 1)
+	creates.Go(func() { bDone <- res.CreateContext(t.Context(), b, client) })
+	select {
+	case diags := <-bDone:
+		require.False(t, diags.HasError(), "%v", diags)
+		require.Equal(t, "b", b.Get("uid"))
+	case <-deadline.Done():
+		t.Fatal("dashboard b could not finish while dashboard a was retrying its GET")
+	}
+
+	cancel()
+	diags := <-aDone
+	require.True(t, diags.HasError(), "%v", diags)
+	require.Contains(t, diags[0].Summary, "GET after dashboard creation returned HTTP 403: context canceled")
+}
+
+func newDashboardTestClient(h dashboardTestHandler) *common.Client {
+	base := &url.URL{Scheme: "https", Host: "grafana.invalid"}
+	return &common.Client{GrafanaAPIURLParsed: base, GrafanaAPI: goapi.NewHTTPClientWithConfig(strfmt.Default, &goapi.TransportConfig{
+		Host: base.Host, BasePath: "/api", Schemes: []string{base.Scheme}, Client: &http.Client{Transport: h},
+	})}
+}
+
+// Exercise the generated client's real response decoding without network I/O in the virtual clock.
+type dashboardTestHandler http.HandlerFunc
+
+func (h dashboardTestHandler) RoundTrip(r *http.Request) (*http.Response, error) {
+	w := httptest.NewRecorder()
+	h(w, r)
+	return w.Result(), nil
 }
 
 type testClientRequest struct {
