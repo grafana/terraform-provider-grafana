@@ -114,6 +114,43 @@ func resourceSchedule() *common.Resource {
 				Optional:    true,
 				Description: "The list of ID's of on-call shifts.",
 			},
+			"notify_oncall_shift_freq": {
+				Type:         schema.TypeInt,
+				Optional:     true,
+				Computed:     true,
+				ValidateFunc: validation.IntBetween(0, 1),
+				Description:  "How often to post on-call shift notifications to the schedule's Slack channel. `0` is never and `1` is each shift. `0` also turns off the empty-shift message and the upcoming-shift missing-users warning. Only takes effect when the schedule has a Slack channel. The API default is `1`.",
+			},
+			"mention_oncall_start": {
+				Type:        schema.TypeBool,
+				Optional:    true,
+				Computed:    true,
+				Description: "Whether shift notifications mention the users on-call for the current shift (`true`) or list them without a mention (`false`). Only takes effect when the schedule has a Slack channel. The API default is `true`.",
+			},
+			"mention_oncall_next": {
+				Type:        schema.TypeBool,
+				Optional:    true,
+				Computed:    true,
+				Description: "Whether shift notifications mention the users on-call for the next shift (`true`) or list them without a mention (`false`). Only takes effect when the schedule has a Slack channel. The API default is `false`.",
+			},
+			"notify_empty_oncall": {
+				Type:         schema.TypeInt,
+				Optional:     true,
+				Computed:     true,
+				ValidateFunc: validation.IntBetween(0, 3),
+				Description:  "What to post to the schedule's Slack channel when no one is on-call. `0` notifies everyone in the channel, `1` mentions the person from the previous shift, `2` posts a message about the empty shift without mentions and `3` does nothing. `2` and `3` also turn off the upcoming-shift missing-users warning. Only takes effect when the schedule has a Slack channel. The API default is `0`.",
+			},
+			"enabled_reports": {
+				Type:     schema.TypeSet,
+				Optional: true,
+				Computed: true,
+				Elem: &schema.Schema{
+					Type:         schema.TypeInt,
+					ValidateFunc: validation.IntInSlice([]int{1, 2}),
+				},
+				ConfigMode:  schema.SchemaConfigModeAttr,
+				Description: "The Slack reports to post to the schedule's Slack channel. `1` is the gaps report (periods with no one on-call) and `2` is the empty shifts report (shifts without valid users). Set to `[]` to disable both. Only takes effect when the schedule has a Slack channel. The API default is `[1, 2]`.",
+			},
 		},
 	}
 
@@ -196,6 +233,9 @@ func resourceScheduleCreate(ctx context.Context, d *schema.ResourceData, client 
 		}
 	}
 
+	createOptions.NotifyOnCallShiftFreq, createOptions.MentionOnCallStart, createOptions.MentionOnCallNext,
+		createOptions.NotifyEmptyOnCall, createOptions.EnabledReports = expandScheduleNotificationSettings(d)
+
 	schedule, _, err := client.Schedules.CreateSchedule(createOptions)
 	if err != nil {
 		return diag.FromErr(err)
@@ -262,6 +302,9 @@ func resourceScheduleUpdate(ctx context.Context, d *schema.ResourceData, client 
 	if labelsSetInConfig(d.GetRawConfig(), "labels") && d.HasChange("labels") {
 		updateOptions.Labels = onCallAPI.LabelList(expandLabels(d.Get("labels").(*schema.Set).List()))
 	}
+	updateOptions.NotifyOnCallShiftFreq, updateOptions.MentionOnCallStart, updateOptions.MentionOnCallNext,
+		updateOptions.NotifyEmptyOnCall, updateOptions.EnabledReports = expandScheduleNotificationSettings(d)
+
 	schedule, _, err := client.Schedules.UpdateSchedule(d.Id(), updateOptions)
 	if err != nil {
 		return diag.FromErr(err)
@@ -292,6 +335,9 @@ func resourceScheduleRead(ctx context.Context, d *schema.ResourceData, client *o
 	d.Set("ical_url_overrides", schedule.ICalUrlOverrides)
 	d.Set("enable_web_overrides", schedule.EnableWebOverrides)
 	d.Set("slack", flattenScheduleSlack(schedule.Slack))
+	if err := flattenScheduleNotificationSettings(d, schedule); err != nil {
+		return diag.FromErr(err)
+	}
 
 	if isScheduleTypeCalendar(schedule.Type) {
 		d.Set("time_zone", schedule.TimeZone)
@@ -344,6 +390,70 @@ func expandScheduleSlack(in []any) *onCallAPI.SlackSchedule {
 	}
 
 	return &slackSchedule
+}
+
+// expandScheduleNotificationSettings returns the notification settings set in the
+// config. It reads the raw config because 0, false and [] are meaningful values
+// that d.GetOk would treat as unset. Attributes left out of the config stay nil,
+// so the API keeps its current value or default.
+func expandScheduleNotificationSettings(d *schema.ResourceData) (freq *int, mentionStart, mentionNext *bool, notifyEmpty *int, reports *[]int) {
+	rawConfig := d.GetRawConfig()
+
+	if labelsSetInConfig(rawConfig, "notify_oncall_shift_freq") {
+		v := d.Get("notify_oncall_shift_freq").(int)
+		freq = &v
+	}
+	if labelsSetInConfig(rawConfig, "mention_oncall_start") {
+		v := d.Get("mention_oncall_start").(bool)
+		mentionStart = &v
+	}
+	if labelsSetInConfig(rawConfig, "mention_oncall_next") {
+		v := d.Get("mention_oncall_next").(bool)
+		mentionNext = &v
+	}
+	if labelsSetInConfig(rawConfig, "notify_empty_oncall") {
+		v := d.Get("notify_empty_oncall").(int)
+		notifyEmpty = &v
+	}
+	if labelsSetInConfig(rawConfig, "enabled_reports") {
+		v := make([]int, 0)
+		for _, r := range d.Get("enabled_reports").(*schema.Set).List() {
+			v = append(v, r.(int))
+		}
+		slices.Sort(v)
+		reports = &v
+	}
+
+	return freq, mentionStart, mentionNext, notifyEmpty, reports
+}
+
+func flattenScheduleNotificationSettings(d *schema.ResourceData, schedule *onCallAPI.Schedule) error {
+	if schedule.NotifyOnCallShiftFreq != nil {
+		if err := d.Set("notify_oncall_shift_freq", *schedule.NotifyOnCallShiftFreq); err != nil {
+			return err
+		}
+	}
+	if schedule.MentionOnCallStart != nil {
+		if err := d.Set("mention_oncall_start", *schedule.MentionOnCallStart); err != nil {
+			return err
+		}
+	}
+	if schedule.MentionOnCallNext != nil {
+		if err := d.Set("mention_oncall_next", *schedule.MentionOnCallNext); err != nil {
+			return err
+		}
+	}
+	if schedule.NotifyEmptyOnCall != nil {
+		if err := d.Set("notify_empty_oncall", *schedule.NotifyEmptyOnCall); err != nil {
+			return err
+		}
+	}
+	if schedule.EnabledReports != nil {
+		if err := d.Set("enabled_reports", *schedule.EnabledReports); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // resourceScheduleCustomizeDiff reports attributes that conflict with the

@@ -22,8 +22,13 @@ resource "grafana_oncall_integration" "{{ .Name }}" {
 
 # __generated__ by Terraform from "{{ .ScheduleID }}"
 resource "grafana_oncall_schedule" "{{ .Name }}" {
-  enable_web_overrides = false
-  name                 = "{{ .Name }}"
-  time_zone            = "America/New_York"
-  type                 = "calendar"
+  enable_web_overrides     = false
+  enabled_reports          = [1, 2]
+  mention_oncall_next      = false
+  mention_oncall_start     = true
+  name                     = "{{ .Name }}"
+  notify_empty_oncall      = 0
+  notify_oncall_shift_freq = 1
+  time_zone                = "America/New_York"
+  type                     = "calendar"
 }

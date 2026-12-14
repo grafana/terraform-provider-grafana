@@ -65,6 +65,37 @@ func TestAccOnCallSchedule_basic(t *testing.T) {
 				ResourceName:      "grafana_oncall_schedule.test-acc-schedule",
 				ImportStateVerify: true,
 			},
+			{
+				Config: testAccOnCallWebScheduleNotificationConfig(scheduleName, `
+	notify_oncall_shift_freq = 0
+	mention_oncall_start     = false
+	mention_oncall_next      = true
+	notify_empty_oncall      = 3
+	enabled_reports          = []
+`),
+				Check: resource.ComposeTestCheckFunc(
+					testAccCheckOnCallScheduleResourceExists("grafana_oncall_schedule.test-acc-schedule"),
+					resource.TestCheckResourceAttr("grafana_oncall_schedule.test-acc-schedule", "notify_oncall_shift_freq", "0"),
+					resource.TestCheckResourceAttr("grafana_oncall_schedule.test-acc-schedule", "mention_oncall_start", "false"),
+					resource.TestCheckResourceAttr("grafana_oncall_schedule.test-acc-schedule", "mention_oncall_next", "true"),
+					resource.TestCheckResourceAttr("grafana_oncall_schedule.test-acc-schedule", "notify_empty_oncall", "3"),
+					resource.TestCheckResourceAttr("grafana_oncall_schedule.test-acc-schedule", "enabled_reports.#", "0"),
+				),
+			},
+			{
+				ImportState:       true,
+				ResourceName:      "grafana_oncall_schedule.test-acc-schedule",
+				ImportStateVerify: true,
+			},
+			{
+				Config: testAccOnCallWebScheduleNotificationConfig(scheduleName, `
+	enabled_reports = [1, 2]
+`),
+				Check: resource.ComposeTestCheckFunc(
+					testAccCheckOnCallScheduleResourceExists("grafana_oncall_schedule.test-acc-schedule"),
+					resource.TestCheckResourceAttr("grafana_oncall_schedule.test-acc-schedule", "enabled_reports.#", "2"),
+				),
+			},
 		},
 	})
 }
@@ -100,6 +131,15 @@ resource "grafana_oncall_schedule" "test-acc-schedule" {
 	type = "web"
 }
 `, scheduleName)
+}
+
+func testAccOnCallWebScheduleNotificationConfig(scheduleName, settings string) string {
+	return fmt.Sprintf(`
+resource "grafana_oncall_schedule" "test-acc-schedule" {
+	name = "%s"
+	type = "web"
+%s}
+`, scheduleName, settings)
 }
 
 func testAccOnCallScheduleConfigOverrides(scheduleName string, enableWebOverrides bool) string {

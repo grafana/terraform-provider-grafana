@@ -60,4 +60,15 @@ resource "grafana_oncall_schedule" "example_schedule" {
 
   // Optional: specify the team to which the schedule belongs
   team_id = data.grafana_oncall_team.my_team.id
+
+  slack {
+    channel_id = data.grafana_oncall_slack_channel.example_slack_channel.slack_id
+  }
+
+  // Optional: Slack notification settings. They only take effect when the schedule has a Slack channel.
+  notify_oncall_shift_freq = 1     // 0 = never, 1 = each shift
+  mention_oncall_start     = true  // mention users on-call for the current shift
+  mention_oncall_next      = false // mention users on-call for the next shift
+  notify_empty_oncall      = 3     // 0 = notify channel, 1 = mention previous shift, 2 = post without mentions, 3 = do nothing
+  enabled_reports          = [1]   // 1 = gaps report, 2 = empty shifts report, [] = none
 }
