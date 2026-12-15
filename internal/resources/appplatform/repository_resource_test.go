@@ -334,7 +334,7 @@ func TestRepositorySecureBlockWithOnlySigningKeyKeepsTokenAndWebhookSecret(t *te
 	require.True(t, repo.Secure.CommitSigningKey.IsZero())
 }
 
-func TestRepositorySecureBlockRemovesWebhookSecretSetToEmptyValue(t *testing.T) {
+func TestRepositorySecureBlockRemovesWebhookSecretMarkedForRemoval(t *testing.T) {
 	res, ok := Repository().Resource.(*Resource[*ProvisioningRepository, *ProvisioningRepositoryList])
 	require.True(t, ok)
 	attrs := res.config.Schema.SecureValueAttributes
@@ -346,13 +346,15 @@ func TestRepositorySecureBlockRemovesWebhookSecretSetToEmptyValue(t *testing.T) 
 		},
 		map[string]attr.Value{
 			"token":          secureInputObject(types.StringNull(), types.StringValue("token")),
-			"webhook_secret": types.MapValueMust(types.StringType, map[string]attr.Value{}),
+			"webhook_secret": removeMarker("true"),
 		},
 	)
 
 	repo := &ProvisioningRepository{}
+	diags := DefaultSecureParser[*ProvisioningRepository](context.Background(), secureObj, attrs, repo)
+	require.False(t, diags.HasError())
 	require.NoError(t, applySchemaBasedSecureRemovals(repo, secureObj, attrs))
 	require.True(t, repo.Secure.WebhookSecret.Remove)
-	require.True(t, repo.Secure.Token.IsZero())
+	require.False(t, repo.Secure.Token.IsZero())
 	require.True(t, repo.Secure.CommitSigningKey.IsZero())
 }

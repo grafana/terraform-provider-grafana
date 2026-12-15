@@ -422,7 +422,7 @@ func TestAccProvisioningRepository_secureChangeIgnoredWithoutVersionChange(t *te
 // A user leaves the webhook secret out of the secure block of an existing repository
 // and bumps secure_version. Grafana creates some secure values itself, so the provider
 // must not remove a key that a present secure block leaves out. The webhook secret
-// reference stays as it was. Then the user sets `webhook_secret = {}` on purpose.
+// reference stays as it was. Then the user sets `remove = "true"` on the webhook secret.
 // Grafana should delete the webhook secret reference and keep the repository valid.
 func TestAccProvisioningRepository_secureRemoval(t *testing.T) {
 	testutils.CheckOSSTestsEnabled(t, ">=13.0.0")
@@ -437,7 +437,9 @@ func TestAccProvisioningRepository_secureRemoval(t *testing.T) {
     token = {
       create = %q
     }
-    webhook_secret = {}
+    webhook_secret = {
+      remove = "true"
+    }
   }`, token)
 
 	terraformresource.Test(t, terraformresource.TestCase{
