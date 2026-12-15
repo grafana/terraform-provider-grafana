@@ -1439,9 +1439,9 @@ func TestApplySchemaBasedSecureRemovalsKeepsKeysLeftOutOfPresentBlock(t *testing
 			"do_not_remove_token": secureValueObjectType(),
 		},
 		map[string]attr.Value{
-			"token":               secureInputObject(types.StringNull(), types.StringNull()),
+			"token":               types.MapNull(types.StringType),
 			"client_secret":       secureInputObject(types.StringNull(), types.StringValue("secret-456")),
-			"do_not_remove_token": secureInputObject(types.StringNull(), types.StringNull()),
+			"do_not_remove_token": types.MapNull(types.StringType),
 		},
 	)
 
@@ -1458,6 +1458,33 @@ func TestApplySchemaBasedSecureRemovalsKeepsKeysLeftOutOfPresentBlock(t *testing
 	require.False(t, dst.Secure["token"].Remove)
 	require.Equal(t, existing, dst.Secure["doNotRemoveToken"])
 	require.Equal(t, apicommon.NewSecretValue("secret-456"), dst.Secure["clientSecret"].Create)
+}
+
+func TestApplySchemaBasedSecureRemovalsRemovesOnlyKeysSetToEmptyValue(t *testing.T) {
+	attrs := map[string]SecureValueAttribute{
+		"token":          {Optional: true},
+		"client_secret":  {Optional: true, APIName: "clientSecret"},
+		"webhook_secret": {Optional: true, APIName: "webhookSecret"},
+	}
+
+	secureObj := types.ObjectValueMust(
+		map[string]attr.Type{
+			"token":          secureValueObjectType(),
+			"client_secret":  secureValueObjectType(),
+			"webhook_secret": secureValueObjectType(),
+		},
+		map[string]attr.Value{
+			"token":          types.MapNull(types.StringType),
+			"client_secret":  secureInputObject(types.StringNull(), types.StringValue("secret-456")),
+			"webhook_secret": types.MapValueMust(types.StringType, map[string]attr.Value{}),
+		},
+	)
+
+	dst := &secureParserTestObject{}
+	require.NoError(t, applySchemaBasedSecureRemovals(dst, secureObj, attrs))
+	require.True(t, dst.Secure["webhookSecret"].Remove)
+	require.NotContains(t, dst.Secure, "token")
+	require.NotContains(t, dst.Secure, "clientSecret")
 }
 
 func TestApplySchemaBasedSecureRemovalsRemovesAllSchemaKeysWhenSecureBlockOmitted(t *testing.T) {

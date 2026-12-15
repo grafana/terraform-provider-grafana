@@ -419,9 +419,11 @@ func TestAccProvisioningRepository_secureChangeIgnoredWithoutVersionChange(t *te
 	})
 }
 
-// A user removes only the webhook secret from an existing repository while keeping
-// the token and bumping secure_version. Grafana should delete the webhook secret
-// reference but keep the repository otherwise valid and still authenticated.
+// A user leaves the webhook secret out of the secure block of an existing repository
+// and bumps secure_version. Grafana creates some secure values itself, so the provider
+// must not remove a key that a present secure block leaves out. The webhook secret
+// reference stays as it was. Then the user sets `webhook_secret = {}` on purpose.
+// Grafana should delete the webhook secret reference and keep the repository valid.
 func TestAccProvisioningRepository_secureRemoval(t *testing.T) {
 	testutils.CheckOSSTestsEnabled(t, ">=13.0.0")
 	waitForProvisioningAPI(t)
@@ -429,6 +431,14 @@ func TestAccProvisioningRepository_secureRemoval(t *testing.T) {
 	uid := "git-sync-repo-remove-" + strings.ToLower(acctest.RandString(8))
 	token := acctest.RandString(24)
 	webhookSecret := acctest.RandString(24)
+	var webhookSecretNameV1 string
+	removeWebhookSecretSecureBlock := fmt.Sprintf(`
+  secure {
+    token = {
+      create = %q
+    }
+    webhook_secret = {}
+  }`, token)
 
 	terraformresource.Test(t, terraformresource.TestCase{
 		ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
@@ -445,6 +455,7 @@ func TestAccProvisioningRepository_secureRemoval(t *testing.T) {
 						if repo.Secure.WebhookSecret.Name == "" {
 							return fmt.Errorf("expected webhook secret secure reference to be populated")
 						}
+						webhookSecretNameV1 = repo.Secure.WebhookSecret.Name
 						return nil
 					}),
 				),
@@ -455,8 +466,26 @@ func TestAccProvisioningRepository_secureRemoval(t *testing.T) {
 					terraformresource.TestCheckResourceAttr(provisioningRepositoryResourceName, "secure_version", "2"),
 					testAccProvisioningRepositoryEventually(provisioningRepositoryResourceName, func(repo *appplatform.ProvisioningRepository) error {
 						// secure_version bumps intentionally re-apply configured secure values, so
-						// the surviving token reference may rotate even though only webhook_secret
-						// was removed in config.
+						// the token reference may rotate. The webhook secret is not in the config,
+						// so the provider does not send it and its reference does not change.
+						if repo.Secure.Token.Name == "" {
+							return fmt.Errorf("expected token secure reference to remain populated")
+						}
+						if repo.Secure.WebhookSecret.Name == "" {
+							return fmt.Errorf("expected webhook secret secure reference to be kept")
+						}
+						if repo.Secure.WebhookSecret.Name != webhookSecretNameV1 {
+							return fmt.Errorf("expected webhook secret secure reference %q to be unchanged, got %q", webhookSecretNameV1, repo.Secure.WebhookSecret.Name)
+						}
+						return nil
+					}),
+				),
+			},
+			{
+				Config: testAccProvisioningRepositoryConfigWithSecureBlock(uid, "Acceptance Git Sync repository", "Acceptance test repository", "examples", "", removeWebhookSecretSecureBlock, 3),
+				Check: terraformresource.ComposeTestCheckFunc(
+					terraformresource.TestCheckResourceAttr(provisioningRepositoryResourceName, "secure_version", "3"),
+					testAccProvisioningRepositoryEventually(provisioningRepositoryResourceName, func(repo *appplatform.ProvisioningRepository) error {
 						if repo.Secure.Token.Name == "" {
 							return fmt.Errorf("expected token secure reference to remain populated")
 						}
@@ -633,6 +662,10 @@ func testAccProvisioningRepositoryConfig(uid, title, description, path, token, w
 	secureBlock += `
   }`
 
+	return testAccProvisioningRepositoryConfigWithSecureBlock(uid, title, description, path, webhookBaseURL, secureBlock, secureVersion)
+}
+
+func testAccProvisioningRepositoryConfigWithSecureBlock(uid, title, description, path, webhookBaseURL, secureBlock string, secureVersion int) string {
 	webhookBlock := ""
 	if webhookBaseURL != "" {
 		webhookBlock = fmt.Sprintf(`

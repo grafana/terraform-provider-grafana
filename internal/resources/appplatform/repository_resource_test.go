@@ -321,8 +321,8 @@ func TestRepositorySecureBlockWithOnlySigningKeyKeepsTokenAndWebhookSecret(t *te
 			"commit_signing_key": secureValueObjectType(),
 		},
 		map[string]attr.Value{
-			"token":              secureInputObject(types.StringNull(), types.StringNull()),
-			"webhook_secret":     secureInputObject(types.StringNull(), types.StringNull()),
+			"token":              types.MapNull(types.StringType),
+			"webhook_secret":     types.MapNull(types.StringType),
 			"commit_signing_key": secureInputObject(types.StringValue("signing-key"), types.StringNull()),
 		},
 	)
@@ -331,5 +331,28 @@ func TestRepositorySecureBlockWithOnlySigningKeyKeepsTokenAndWebhookSecret(t *te
 	require.NoError(t, applySchemaBasedSecureRemovals(repo, secureObj, attrs))
 	require.True(t, repo.Secure.Token.IsZero())
 	require.True(t, repo.Secure.WebhookSecret.IsZero())
+	require.True(t, repo.Secure.CommitSigningKey.IsZero())
+}
+
+func TestRepositorySecureBlockRemovesWebhookSecretSetToEmptyValue(t *testing.T) {
+	res, ok := Repository().Resource.(*Resource[*ProvisioningRepository, *ProvisioningRepositoryList])
+	require.True(t, ok)
+	attrs := res.config.Schema.SecureValueAttributes
+
+	secureObj := types.ObjectValueMust(
+		map[string]attr.Type{
+			"token":          secureValueObjectType(),
+			"webhook_secret": secureValueObjectType(),
+		},
+		map[string]attr.Value{
+			"token":          secureInputObject(types.StringNull(), types.StringValue("token")),
+			"webhook_secret": types.MapValueMust(types.StringType, map[string]attr.Value{}),
+		},
+	)
+
+	repo := &ProvisioningRepository{}
+	require.NoError(t, applySchemaBasedSecureRemovals(repo, secureObj, attrs))
+	require.True(t, repo.Secure.WebhookSecret.Remove)
+	require.True(t, repo.Secure.Token.IsZero())
 	require.True(t, repo.Secure.CommitSigningKey.IsZero())
 }

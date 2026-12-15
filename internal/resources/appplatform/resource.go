@@ -282,7 +282,7 @@ func (r *Resource[T, L]) Schema(ctx context.Context, req resource.SchemaRequest,
 		res.Diagnostics.Append(secureDiags...)
 
 		blocks["secure"] = schema.SingleNestedBlock{
-			Description: "Sensitive credentials. Values are write-only and never stored in Terraform state.",
+			Description: "Sensitive credentials. Values are write-only and never stored in Terraform state. A key that this block leaves out keeps its value. Set a key to `{}` to remove it. Remove the whole block to remove all keys.",
 			Attributes:  secureAttrs,
 		}
 		attrs["secure_version"] = schema.Int64Attribute{
@@ -1999,16 +1999,18 @@ func hasSecureValueInput(value attr.Value) bool {
 	return false
 }
 
-// A secure block that is present only sets the keys it contains.
+// A secure block that is absent removes all keys.
+// A secure block that is present removes only the keys that it sets to an empty value, for example `webhook_secret = {}`.
 // Grafana creates some secure values itself, such as the token and the webhook secret.
 // Thus a key that a present block leaves out must stay as it is.
+// Terraform cannot tell an omitted key from `null`, so an empty value is the explicit way to remove a key.
 func applySchemaBasedSecureRemovals[T sdkresource.Object](dst T, secure types.Object, attrs map[string]SecureValueAttribute) error {
-	if !secure.IsNull() {
-		return nil
-	}
-
 	removals := make(apicommon.InlineSecureValues, len(attrs))
 	for terraformKey, secureAttr := range attrs {
+		if !secure.IsNull() && !requestsSecureRemoval(secure.Attributes()[terraformKey]) {
+			continue
+		}
+
 		removals[secureValueAPIName(terraformKey, secureAttr)] = apicommon.InlineSecureValue{Remove: true}
 	}
 
@@ -2017,6 +2019,26 @@ func applySchemaBasedSecureRemovals[T sdkresource.Object](dst T, secure types.Ob
 	}
 
 	return setDefaultSecureValues(dst, removals)
+}
+
+// requestsSecureRemoval reports whether the value is set but empty, for example `{}`.
+func requestsSecureRemoval(value attr.Value) bool {
+	if value == nil || value.IsNull() || value.IsUnknown() {
+		return false
+	}
+
+	fields, err := secureFieldValues(value)
+	if err != nil {
+		return false
+	}
+
+	for _, field := range fields {
+		if field != nil && !field.IsNull() && !field.IsUnknown() {
+			return false
+		}
+	}
+
+	return true
 }
 
 type resourceData interface {
