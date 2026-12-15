@@ -308,3 +308,28 @@ func TestSaveRepositorySpecIncludesWebhookBaseURL(t *testing.T) {
 	require.False(t, diags.HasError())
 	require.Equal(t, "https://hooks.example.com", webhook.BaseURL.ValueString())
 }
+
+func TestRepositorySecureBlockWithOnlySigningKeyKeepsTokenAndWebhookSecret(t *testing.T) {
+	res, ok := Repository().Resource.(*Resource[*ProvisioningRepository, *ProvisioningRepositoryList])
+	require.True(t, ok)
+	attrs := res.config.Schema.SecureValueAttributes
+
+	secureObj := types.ObjectValueMust(
+		map[string]attr.Type{
+			"token":              secureValueObjectType(),
+			"webhook_secret":     secureValueObjectType(),
+			"commit_signing_key": secureValueObjectType(),
+		},
+		map[string]attr.Value{
+			"token":              secureInputObject(types.StringNull(), types.StringNull()),
+			"webhook_secret":     secureInputObject(types.StringNull(), types.StringNull()),
+			"commit_signing_key": secureInputObject(types.StringValue("signing-key"), types.StringNull()),
+		},
+	)
+
+	repo := &ProvisioningRepository{}
+	require.NoError(t, applySchemaBasedSecureRemovals(repo, secureObj, attrs))
+	require.True(t, repo.Secure.Token.IsZero())
+	require.True(t, repo.Secure.WebhookSecret.IsZero())
+	require.True(t, repo.Secure.CommitSigningKey.IsZero())
+}

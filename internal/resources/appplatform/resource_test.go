@@ -1425,47 +1425,23 @@ func TestPollUntilDeleted(t *testing.T) {
 	})
 }
 
-func TestConfiguredSecureAPIKeySetSkipsNullAndUnknownValues(t *testing.T) {
-	secureObj := types.ObjectValueMust(
-		map[string]attr.Type{
-			"token":         secureValueObjectType(),
-			"client_secret": secureValueObjectType(),
-			"ignored":       secureValueObjectType(),
-			"unknown":       secureValueObjectType(),
-		},
-		map[string]attr.Value{
-			"token":         secureInputObject(types.StringNull(), types.StringValue("token-123")),
-			"client_secret": secureInputObject(types.StringValue("existing-token"), types.StringNull()),
-			"ignored":       secureInputObject(types.StringNull(), types.StringNull()),
-			"unknown":       types.MapUnknown(types.StringType),
-		},
-	)
-
-	require.Equal(t, map[string]struct{}{
-		"token":        {},
-		"clientSecret": {},
-	}, configuredSecureAPIKeySet(secureObj, map[string]SecureValueAttribute{
-		"token":         {Optional: true},
-		"client_secret": {Optional: true, APIName: "clientSecret"},
-		"ignored":       {Optional: true},
-		"unknown":       {Optional: true},
-	}))
-}
-
-func TestApplySchemaBasedSecureRemovalsRemovesMissingKeys(t *testing.T) {
+func TestApplySchemaBasedSecureRemovalsKeepsKeysLeftOutOfPresentBlock(t *testing.T) {
 	attrs := map[string]SecureValueAttribute{
-		"token":         {Optional: true},
-		"client_secret": {Optional: true, APIName: "clientSecret"},
+		"token":               {Optional: true},
+		"client_secret":       {Optional: true, APIName: "clientSecret"},
+		"do_not_remove_token": {Optional: true, APIName: "doNotRemoveToken"},
 	}
 
 	secureObj := types.ObjectValueMust(
 		map[string]attr.Type{
-			"token":         secureValueObjectType(),
-			"client_secret": secureValueObjectType(),
+			"token":               secureValueObjectType(),
+			"client_secret":       secureValueObjectType(),
+			"do_not_remove_token": secureValueObjectType(),
 		},
 		map[string]attr.Value{
-			"token":         secureInputObject(types.StringNull(), types.StringNull()),
-			"client_secret": secureInputObject(types.StringNull(), types.StringValue("secret-456")),
+			"token":               secureInputObject(types.StringNull(), types.StringNull()),
+			"client_secret":       secureInputObject(types.StringNull(), types.StringValue("secret-456")),
+			"do_not_remove_token": secureInputObject(types.StringNull(), types.StringNull()),
 		},
 	)
 
@@ -1475,12 +1451,12 @@ func TestApplySchemaBasedSecureRemovalsRemovesMissingKeys(t *testing.T) {
 	require.False(t, diags.HasError())
 	require.Equal(t, apicommon.NewSecretValue("secret-456"), dst.Secure["clientSecret"].Create)
 
-	err := applySchemaBasedSecureRemovals(dst, secureObj, map[string]SecureValueAttribute{
-		"token":         {Optional: true},
-		"client_secret": {Optional: true, APIName: "clientSecret"},
-	})
-	require.NoError(t, err)
-	require.True(t, dst.Secure["token"].Remove)
+	existing := apicommon.InlineSecureValue{Name: "existing-token"}
+	dst.Secure["doNotRemoveToken"] = existing
+
+	require.NoError(t, applySchemaBasedSecureRemovals(dst, secureObj, attrs))
+	require.False(t, dst.Secure["token"].Remove)
+	require.Equal(t, existing, dst.Secure["doNotRemoveToken"])
 	require.Equal(t, apicommon.NewSecretValue("secret-456"), dst.Secure["clientSecret"].Create)
 }
 

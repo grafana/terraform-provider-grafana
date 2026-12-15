@@ -1999,55 +1999,17 @@ func hasSecureValueInput(value attr.Value) bool {
 	return false
 }
 
-func configuredSecureAPIKeySet(secure types.Object, attrs map[string]SecureValueAttribute) map[string]struct{} {
-	configured := make(map[string]struct{}, len(attrs))
-	if secure.IsNull() || secure.IsUnknown() {
-		return configured
-	}
-
-	for key, value := range secure.Attributes() {
-		if !hasConfiguredSecureValue(value) {
-			continue
-		}
-
-		configured[secureValueAPIName(key, attrs[key])] = struct{}{}
-	}
-
-	return configured
-}
-
-func hasConfiguredSecureValue(value attr.Value) bool {
-	if value == nil || value.IsNull() || value.IsUnknown() {
-		return false
-	}
-
-	attrs, err := secureFieldValues(value)
-	if err != nil {
-		return false
-	}
-
-	for _, nestedValue := range attrs {
-		if nestedValue == nil || nestedValue.IsNull() || nestedValue.IsUnknown() {
-			continue
-		}
-
-		return true
-	}
-
-	return false
-}
-
+// A secure block that is present only sets the keys it contains.
+// Grafana creates some secure values itself, such as the token and the webhook secret.
+// Thus a key that a present block leaves out must stay as it is.
 func applySchemaBasedSecureRemovals[T sdkresource.Object](dst T, secure types.Object, attrs map[string]SecureValueAttribute) error {
-	configured := configuredSecureAPIKeySet(secure, attrs)
-	removals := make(apicommon.InlineSecureValues)
+	if !secure.IsNull() {
+		return nil
+	}
 
+	removals := make(apicommon.InlineSecureValues, len(attrs))
 	for terraformKey, secureAttr := range attrs {
-		apiKey := secureValueAPIName(terraformKey, secureAttr)
-		if _, found := configured[apiKey]; found {
-			continue
-		}
-
-		removals[apiKey] = apicommon.InlineSecureValue{Remove: true}
+		removals[secureValueAPIName(terraformKey, secureAttr)] = apicommon.InlineSecureValue{Remove: true}
 	}
 
 	if len(removals) == 0 {
