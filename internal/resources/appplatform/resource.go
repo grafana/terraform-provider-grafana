@@ -1433,7 +1433,11 @@ func (r *Resource[T, L]) parseSecureValues(ctx context.Context, cfg tfsdk.Config
 	}
 
 	secureValues := make(map[string]attr.Value, len(r.config.Schema.SecureValueAttributes))
-	if rawSecureValues, err := secureValuesFromRawConfig(cfg.Raw, r.config.Schema.SecureValueAttributes); err == nil {
+	if rawSecureValues, blockPresent, err := secureValuesFromRawConfig(cfg.Raw, r.config.Schema.SecureValueAttributes); err == nil {
+		// An absent block must stay null. Only then does the caller remove all keys.
+		if !blockPresent {
+			return secureObj, diags
+		}
 		secureValues = rawSecureValues
 	} else {
 		for name := range r.config.Schema.SecureValueAttributes {
@@ -1457,29 +1461,32 @@ func (r *Resource[T, L]) parseSecureValues(ctx context.Context, cfg tfsdk.Config
 	return secureObj, diags
 }
 
-func secureValuesFromRawConfig(raw tftypes.Value, attrs map[string]SecureValueAttribute) (map[string]attr.Value, error) {
+func secureValuesFromRawConfig(raw tftypes.Value, attrs map[string]SecureValueAttribute) (map[string]attr.Value, bool, error) {
 	values := make(map[string]attr.Value, len(attrs))
 	for name := range attrs {
 		values[name] = types.MapNull(types.StringType)
 	}
 
 	if !raw.IsKnown() || raw.IsNull() {
-		return values, nil
+		return values, false, nil
 	}
 
 	var root map[string]tftypes.Value
 	if err := raw.As(&root); err != nil {
-		return nil, fmt.Errorf("failed to decode raw config root: %w", err)
+		return nil, false, fmt.Errorf("failed to decode raw config root: %w", err)
 	}
 
 	secureRaw, ok := root["secure"]
-	if !ok || !secureRaw.IsKnown() || secureRaw.IsNull() {
-		return values, nil
+	if !ok || secureRaw.IsNull() {
+		return values, false, nil
+	}
+	if !secureRaw.IsKnown() {
+		return values, true, nil
 	}
 
 	var secureFields map[string]tftypes.Value
 	if err := secureRaw.As(&secureFields); err != nil {
-		return nil, fmt.Errorf("failed to decode raw secure block: %w", err)
+		return nil, false, fmt.Errorf("failed to decode raw secure block: %w", err)
 	}
 
 	for name := range attrs {
@@ -1490,12 +1497,12 @@ func secureValuesFromRawConfig(raw tftypes.Value, attrs map[string]SecureValueAt
 
 		fieldValue, err := secureInlineMapFromRaw(fieldRaw)
 		if err != nil {
-			return nil, fmt.Errorf("failed to decode raw secure.%s field: %w", name, err)
+			return nil, false, fmt.Errorf("failed to decode raw secure.%s field: %w", name, err)
 		}
 		values[name] = fieldValue
 	}
 
-	return values, nil
+	return values, true, nil
 }
 
 func secureInlineMapFromRaw(v tftypes.Value) (types.Map, error) {
