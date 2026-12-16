@@ -54,13 +54,16 @@ jobs:
           go-version-file: go.mod
       - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
       - name: Get Secrets
-        uses: grafana/shared-workflows/actions/get-vault-secrets@f619a637e489e8e7749cf4966ee2776e4178a303
+        id: get-secrets
+        uses: grafana/shared-workflows/actions/get-vault-secrets@9db747257befb42b5a69e806d2eb3f722110e0e0 # get-vault-secrets/v2.2.1
         with:
           repo_secrets: |
             GRAFANA_CLOUD_ACCESS_POLICY_TOKEN=cloud-tests:api-key
             GRAFANA_CLOUD_ORG=cloud-tests:org
       - run: make testacc-cloud-api
         env:
+          GRAFANA_CLOUD_ACCESS_POLICY_TOKEN: ${{ fromJSON(steps.get-secrets.outputs.secrets).GRAFANA_CLOUD_ACCESS_POLICY_TOKEN }}
+          GRAFANA_CLOUD_ORG: ${{ fromJSON(steps.get-secrets.outputs.secrets).GRAFANA_CLOUD_ORG }}
           TESTARGS: -run='${{ github.event.inputs.tests || '.*' }}' -parallel=2
           # Freshly-created Grafana Cloud stacks routinely return 503/504 from
           # individual stack-side microservices (teams, service-accounts) for

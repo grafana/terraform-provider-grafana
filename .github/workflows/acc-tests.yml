@@ -59,7 +59,8 @@ jobs:
           go-version-file: go.mod
       - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
       - name: Get Secrets
-        uses: grafana/shared-workflows/actions/get-vault-secrets@f619a637e489e8e7749cf4966ee2776e4178a303
+        id: get-secrets
+        uses: grafana/shared-workflows/actions/get-vault-secrets@9db747257befb42b5a69e806d2eb3f722110e0e0 # get-vault-secrets/v2.2.1
         with:
           repo_secrets: |
             GRAFANA_AUTH=cloud-instance-tests:auth
@@ -79,10 +80,26 @@ jobs:
             GRAFANA_ASSERTS_CLOUD_ACCESS_POLICY_TOKEN=GRAFANA_ASSERTS_CLOUD_ACCESS_POLICY_TOKEN:asserts-cap-token
       - uses: iFaxity/wait-on-action@a7d13170ec542bdca4ef8ac4b15e9c6aa00a6866 # v1.2.1
         with:
-          resource: ${{ env.GRAFANA_URL }}
+          resource: ${{ fromJSON(steps.get-secrets.outputs.secrets).GRAFANA_URL }}
           interval: 2000 # 2s
           timeout: 30000 # 30s
       - uses: nick-fields/retry@ce71cc2ab81d554ebbe88c79ab5975992d79ba08 # v3.0.2
+        env:
+          GRAFANA_AUTH: ${{ fromJSON(steps.get-secrets.outputs.secrets).GRAFANA_AUTH }}
+          GRAFANA_STACK_ID: ${{ fromJSON(steps.get-secrets.outputs.secrets).GRAFANA_STACK_ID }}
+          GRAFANA_ONCALL_ACCESS_TOKEN: ${{ fromJSON(steps.get-secrets.outputs.secrets).GRAFANA_ONCALL_ACCESS_TOKEN }}
+          GRAFANA_SM_ACCESS_TOKEN: ${{ fromJSON(steps.get-secrets.outputs.secrets).GRAFANA_SM_ACCESS_TOKEN }}
+          GRAFANA_K6_ACCESS_TOKEN: ${{ fromJSON(steps.get-secrets.outputs.secrets).GRAFANA_K6_ACCESS_TOKEN }}
+          GRAFANA_SM_URL: ${{ fromJSON(steps.get-secrets.outputs.secrets).GRAFANA_SM_URL }}
+          GRAFANA_URL: ${{ fromJSON(steps.get-secrets.outputs.secrets).GRAFANA_URL }}
+          GRAFANA_CLOUD_PROVIDER_URL: ${{ fromJSON(steps.get-secrets.outputs.secrets).GRAFANA_CLOUD_PROVIDER_URL }}
+          GRAFANA_CLOUD_PROVIDER_TEST_AWS_ACCOUNT_RESOURCE_ID: ${{ fromJSON(steps.get-secrets.outputs.secrets).GRAFANA_CLOUD_PROVIDER_TEST_AWS_ACCOUNT_RESOURCE_ID }}
+          GRAFANA_CLOUD_PROVIDER_ACCESS_TOKEN: ${{ fromJSON(steps.get-secrets.outputs.secrets).GRAFANA_CLOUD_PROVIDER_ACCESS_TOKEN }}
+          GRAFANA_CLOUD_PROVIDER_AWS_ROLE_ARN: ${{ fromJSON(steps.get-secrets.outputs.secrets).GRAFANA_CLOUD_PROVIDER_AWS_ROLE_ARN }}
+          GRAFANA_CLOUD_PROVIDER_TEST_STACK_ID: ${{ fromJSON(steps.get-secrets.outputs.secrets).GRAFANA_CLOUD_PROVIDER_TEST_STACK_ID }}
+          GRAFANA_FLEET_MANAGEMENT_AUTH: ${{ fromJSON(steps.get-secrets.outputs.secrets).GRAFANA_FLEET_MANAGEMENT_AUTH }}
+          GRAFANA_FLEET_MANAGEMENT_URL: ${{ fromJSON(steps.get-secrets.outputs.secrets).GRAFANA_FLEET_MANAGEMENT_URL }}
+          GRAFANA_ASSERTS_CLOUD_ACCESS_POLICY_TOKEN: ${{ fromJSON(steps.get-secrets.outputs.secrets).GRAFANA_ASSERTS_CLOUD_ACCESS_POLICY_TOKEN }}
         with:
           timeout_minutes: 30
           max_attempts: 3 # Try 3 times to make sure we don't report failures on flaky tests
@@ -178,7 +195,8 @@ jobs:
           go-version-file: go.mod
       - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
       - name: Get Enterprise License
-        uses: grafana/shared-workflows/actions/get-vault-secrets@f619a637e489e8e7749cf4966ee2776e4178a303
+        id: get-enterprise-license
+        uses: grafana/shared-workflows/actions/get-vault-secrets@9db747257befb42b5a69e806d2eb3f722110e0e0 # get-vault-secrets/v2.2.1
         if: matrix.type == 'enterprise'
         with:
           repo_secrets: |
@@ -189,6 +207,7 @@ jobs:
           max_attempts: 3 # Try 3 times to make sure we don't report failures on flaky tests
           command: make testacc-${{ matrix.type }}-docker
         env:
+          GF_ENTERPRISE_LICENSE_TEXT: ${{ fromJSON(steps.get-enterprise-license.outputs.secrets || '{}').GF_ENTERPRISE_LICENSE_TEXT }}
           GRAFANA_VERSION: ${{ matrix.version }}
           GF_FEATURE_TOGGLES_ENABLE: ${{ matrix.subset == 'provisioning' && 'nestedFolders,ssoSettingsApi,ssoSettingsSAML,ssoSettingsLDAP,grafanaManagedRecordingRulesDatasources,enableSCIM,alertEnrichmentMultiStep,alertEnrichmentConditional,alertingEnrichmentAssistantInvestigations,provisioning,secretsManagementAppPlatform,secretsManagementAppPlatformUI,grafanaAPIServerWithExperimentalAPIs,secretsManagementAppPlatformAwsKeeper' || '' }}
           TESTARGS: >- 
