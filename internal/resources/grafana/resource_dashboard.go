@@ -174,7 +174,7 @@ func CreateDashboard(ctx context.Context, d *schema.ResourceData, meta any) diag
 	}
 
 	metaClient := meta.(*common.Client)
-	preferredAPIVersion := preferredDashboardAPIVersion(getDashboardReadConfigJSON(d))
+	preferredAPIVersion := preferredDashboardAPIVersion(getDashboardConfigJSON(d))
 	var (
 		uid          string
 		readDeadline time.Time
@@ -210,7 +210,7 @@ func CreateDashboard(ctx context.Context, d *schema.ResourceData, meta any) diag
 
 func ReadDashboard(ctx context.Context, d *schema.ResourceData, meta any) diag.Diagnostics {
 	client, orgID, uid := OAPIClientFromExistingOrgResource(meta, d.Id())
-	preferredAPIVersion := preferredDashboardAPIVersion(getDashboardReadConfigJSON(d))
+	preferredAPIVersion := preferredDashboardAPIVersion(getDashboardConfigJSON(d))
 	resp, err := readDashboardByUID(ctx, client, uid, preferredAPIVersion)
 	return finishDashboardRead(d, meta.(*common.Client), orgID, uid, resp, err)
 }
@@ -283,7 +283,16 @@ func makeDashboard(d *schema.ResourceData) (models.SaveDashboardCommand, error) 
 		FolderUID: folderID,
 	}
 
+	// Build the body from the configured value when it matches state after
+	// normalizing: the state value is normalized (top-level panel IDs removed,
+	// or a SHA256 hash), so sending it back would make Grafana reassign panel IDs
+	// when only another attribute changes. When lifecycle ignore_changes hides an
+	// out-of-band edit, the normalized raw config differs from state and we keep
+	// the state value so the remote edit is preserved.
 	configJSON := d.Get("config_json").(string)
+	if raw := getDashboardConfigJSON(d); NormalizeDashboardConfigJSON(raw) == configJSON {
+		configJSON = raw
+	}
 	dashboardJSON, err := UnmarshalDashboardConfigJSON(configJSON)
 	if err != nil {
 		return dashboard, err
@@ -300,7 +309,9 @@ func isKubernetesStyleDashboard(dashboardJSON map[string]any) bool {
 	return hasAPIVersion && hasKind && hasSpec
 }
 
-func getDashboardReadConfigJSON(d *schema.ResourceData) string {
+// getDashboardConfigJSON returns the raw `config_json` from the configuration when it's
+// available and known, falling back to the value in state (for example, on import).
+func getDashboardConfigJSON(d *schema.ResourceData) string {
 	rawConfig := d.GetRawConfig()
 	if !rawConfig.IsNull() && rawConfig.IsKnown() && rawConfig.Type().IsObjectType() && rawConfig.Type().HasAttribute("config_json") {
 		configJSON := rawConfig.GetAttr("config_json")
