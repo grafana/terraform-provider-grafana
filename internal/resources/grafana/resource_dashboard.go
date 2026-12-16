@@ -288,7 +288,8 @@ func makeDashboard(d *schema.ResourceData) (models.SaveDashboardCommand, error) 
 	// or a SHA256 hash), so sending it back would make Grafana reassign panel IDs
 	// when only another attribute changes. When lifecycle ignore_changes hides an
 	// out-of-band edit, the normalized raw config differs from state and we keep
-	// the state value so the remote edit is preserved.
+	// the state value so the remote edit is preserved. Panel IDs are still lost
+	// in that case, because the state value has them stripped.
 	configJSON := d.Get("config_json").(string)
 	if raw := getDashboardConfigJSON(d); NormalizeDashboardConfigJSON(raw) == configJSON {
 		configJSON = raw
