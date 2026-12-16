@@ -10,6 +10,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -144,8 +145,9 @@ func ConnectionKind() sdkresource.Kind {
 
 var connectionGitHubType = types.ObjectType{
 	AttrTypes: map[string]attr.Type{
-		"app_id":          types.StringType,
-		"installation_id": types.StringType,
+		"app_id":                  types.StringType,
+		"installation_id":         types.StringType,
+		"private_key_secure_name": types.StringType,
 	},
 }
 
@@ -168,8 +170,9 @@ type ConnectionSpecModel struct {
 }
 
 type ConnectionGitHubModel struct {
-	AppID          types.String `tfsdk:"app_id"`
-	InstallationID types.String `tfsdk:"installation_id"`
+	AppID                types.String `tfsdk:"app_id"`
+	InstallationID       types.String `tfsdk:"installation_id"`
+	PrivateKeySecureName types.String `tfsdk:"private_key_secure_name"`
 }
 
 func Connection() NamedResource {
@@ -217,6 +220,10 @@ Manages Grafana Git Sync connections used by repositories for provider authentic
 								Required:    true,
 								Description: "GitHub App installation ID.",
 							},
+							"private_key_secure_name": schema.StringAttribute{
+								Optional:    true,
+								Description: "Name of the `grafana_apps_secret_securevalue_v1beta1` that holds the base64-encoded private key of the GitHub App. The secure value must list `provisioning.grafana.app` in `decrypters`.",
+							},
 						},
 					},
 				},
@@ -231,10 +238,14 @@ Manages Grafana Git Sync connections used by repositories for provider authentic
 						Description: "Access token.",
 					},
 				},
+				SecureDeprecationMessage: "Use `spec.github.private_key_secure_name` to reference a `grafana_apps_secret_securevalue_v1beta1`. The `secure` block and `secure_version` will be removed in the next major version.",
 			},
-			SpecParser:   parseConnectionSpec,
-			SpecSaver:    saveConnectionSpec,
-			SecureParser: DefaultSecureParser[*ProvisioningConnection],
+			SpecParser:       parseConnectionSpec,
+			SpecSaver:        saveConnectionSpec,
+			SecureParser:     DefaultSecureParser[*ProvisioningConnection],
+			PlanModifier:     connectionPlanModifier,
+			SpecSecureRefs:   connectionSpecSecureRefs,
+			ConfigValidators: []resource.ConfigValidator{connectionSecureConflictValidator{}},
 		},
 	)
 }
@@ -374,8 +385,11 @@ func saveConnectionGitHubSpec(ctx context.Context, src *provisioningv0alpha1.Git
 		return types.ObjectNull(connectionGitHubType.AttrTypes), nil
 	}
 
+	// Import leaves the reference null. A stored name may come from the deprecated
+	// `secure` block, and a later plan would then remove it.
 	return types.ObjectValueFrom(ctx, connectionGitHubType.AttrTypes, ConnectionGitHubModel{
-		AppID:          types.StringValue(src.AppID),
-		InstallationID: types.StringValue(src.InstallationID),
+		AppID:                types.StringValue(src.AppID),
+		InstallationID:       types.StringValue(src.InstallationID),
+		PrivateKeySecureName: types.StringNull(),
 	})
 }

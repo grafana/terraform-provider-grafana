@@ -79,14 +79,19 @@ var metadataAttrTypes = map[string]attr.Type{
 
 // ResourceConfig is a configuration for a Grafana resource.
 type ResourceConfig[T sdkresource.Object] struct {
-	Schema        ResourceSpecSchema
-	Kind          sdkresource.Kind
-	SpecParser    SpecParser[T]
-	SpecSaver     SpecSaver[T]
-	SecureParser  SecureParser[T]
-	PlanModifier  ResourcePlanModifier
-	UpdateDecider ResourceUpdateDecider
-	UseConfigSpec bool
+	Schema       ResourceSpecSchema
+	Kind         sdkresource.Kind
+	SpecParser   SpecParser[T]
+	SpecSaver    SpecSaver[T]
+	SecureParser SecureParser[T]
+	// SpecSecureRefs sets secure values that the spec references by name.
+	// It runs after the `secure` block, so a reference in the spec wins.
+	SpecSecureRefs SpecSecureRefs[T]
+	// ConfigValidators adds validators to the ones that the resource sets itself.
+	ConfigValidators []resource.ConfigValidator
+	PlanModifier     ResourcePlanModifier
+	UpdateDecider    ResourceUpdateDecider
+	UseConfigSpec    bool
 	// RetryCreateOnConflict retries Create when the API returns a 409 Conflict. Enable it for
 	// resources stored in a document shared with other resources under optimistic locking
 	// (for example the org's Alertmanager config, which holds template groups, time
@@ -114,6 +119,8 @@ type ResourceSpecSchema struct {
 	SpecBlocks            map[string]schema.Block
 	OptionsAttributes     map[string]schema.Attribute
 	SecureValueAttributes map[string]SecureValueAttribute
+	// SecureDeprecationMessage marks the `secure` block and `secure_version` as deprecated.
+	SecureDeprecationMessage string
 }
 
 // SecureValueAttribute defines an input in the secure block.
@@ -306,13 +313,12 @@ func (r *Resource[T, L]) Schema(ctx context.Context, req resource.SchemaRequest,
 }
 
 func (r *Resource[T, L]) ConfigValidators(ctx context.Context) []resource.ConfigValidator {
-	if !r.hasSecureSchema() {
-		return nil
+	validators := append([]resource.ConfigValidator(nil), r.config.ConfigValidators...)
+	if r.hasSecureSchema() {
+		validators = append(validators, secureVersionValidator{})
 	}
 
-	return []resource.ConfigValidator{
-		secureVersionValidator{},
-	}
+	return validators
 }
 
 // ModifyPlan customizes the planned values for the resource when configured.
@@ -681,6 +687,11 @@ func (r *Resource[T, L]) createModel(
 		return
 	}
 
+	if diag := r.applySpecSecureRefs(ctx, parseData.Spec, types.ObjectNull(parseData.Spec.AttributeTypes(ctx)), obj); diag.HasError() {
+		resp.Diagnostics.Append(diag...)
+		return
+	}
+
 	cli, diags := r.clientForModel(data)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
@@ -811,7 +822,13 @@ func (r *Resource[T, L]) Update(ctx context.Context, req resource.UpdateRequest,
 			return
 		}
 	}
-	r.updateModel(ctx, req.Config, data, secureVersionChanged(secureVersion, previousSecureVersion), resp, func(updated ResourceModel) {
+	var priorSpec types.Object
+	resp.Diagnostics.Append(req.State.GetAttribute(ctx, path.Root("spec"), &priorSpec)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	r.updateModel(ctx, req.Config, data, priorSpec, secureVersionChanged(secureVersion, previousSecureVersion), resp, func(updated ResourceModel) {
 		resp.Diagnostics.Append(r.setStateWithSecure(ctx, &resp.State, updated, secureConfig, secureVersion)...)
 	})
 }
@@ -820,6 +837,7 @@ func (r *Resource[T, L]) updateModel(
 	ctx context.Context,
 	cfg tfsdk.Config,
 	data ResourceModel,
+	priorSpec types.Object,
 	applySecure bool,
 	resp *resource.UpdateResponse,
 	setState func(updated ResourceModel),
@@ -866,6 +884,11 @@ func (r *Resource[T, L]) updateModel(
 			resp.Diagnostics.Append(diag...)
 			return
 		}
+	}
+
+	if diag := r.applySpecSecureRefs(ctx, parseData.Spec, priorSpec, obj); diag.HasError() {
+		resp.Diagnostics.Append(diag...)
+		return
 	}
 
 	cli, diags := r.clientForModel(data)
@@ -1107,6 +1130,11 @@ func (r *Resource[T, L]) importStateModel(
 
 // SpecParser is a function that parses a resource spec from a Terraform model.
 type SpecParser[T sdkresource.Object] func(ctx context.Context, src types.Object, dst T) diag.Diagnostics
+
+// SpecSecureRefs sets the secure values that the spec references by name.
+// The plan holds the new spec. The prior spec is null on create.
+// A name that the prior spec had and the plan lacks must become a removal.
+type SpecSecureRefs[T sdkresource.Object] func(ctx context.Context, plan, prior types.Object, dst T) diag.Diagnostics
 
 // SecureParser parses secure values from Terraform config into the Grafana resource object.
 // attrs contains the secure schema so parsers can map Terraform keys to API secure field names explicitly.
@@ -1554,6 +1582,14 @@ func (r *Resource[T, L]) applySecureValues(
 	}
 
 	return diags
+}
+
+func (r *Resource[T, L]) applySpecSecureRefs(ctx context.Context, plan, prior types.Object, dst T) diag.Diagnostics {
+	if r.config.SpecSecureRefs == nil {
+		return nil
+	}
+
+	return r.config.SpecSecureRefs(ctx, plan, prior, dst)
 }
 
 func secureValueAPIName(terraformKey string, secureAttr SecureValueAttribute) string {
