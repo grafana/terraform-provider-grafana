@@ -289,12 +289,14 @@ func (r *Resource[T, L]) Schema(ctx context.Context, req resource.SchemaRequest,
 		res.Diagnostics.Append(secureDiags...)
 
 		blocks["secure"] = schema.SingleNestedBlock{
-			Description: "Sensitive credentials. Values are write-only and never stored in Terraform state.",
-			Attributes:  secureAttrs,
+			Description:        "Sensitive credentials. Values are write-only and never stored in Terraform state.",
+			DeprecationMessage: sch.SecureDeprecationMessage,
+			Attributes:         secureAttrs,
 		}
 		attrs["secure_version"] = schema.Int64Attribute{
-			Optional:    true,
-			Description: "Set this to 1 when using `secure`, then increment it to trigger re-application of secure values.",
+			Optional:           true,
+			Description:        "Set this to 1 when using `secure`, then increment it to trigger re-application of secure values.",
+			DeprecationMessage: sch.SecureDeprecationMessage,
 		}
 	} else if r.config.SecureParser != nil {
 		res.Diagnostics.AddError(
