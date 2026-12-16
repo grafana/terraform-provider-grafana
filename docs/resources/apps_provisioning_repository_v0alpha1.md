@@ -70,7 +70,7 @@ resource "grafana_apps_provisioning_repository_v0alpha1" "example" {
 }
 ```
 
-### GitHub Repository with a Token from a Secure Value - Enterprise/Cloud only
+### GitHub Repository with a Token from a Secure Value
 
 ```terraform
 variable "github_token" {
