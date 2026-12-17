@@ -112,7 +112,7 @@ func notificationSettingsBlock(burn string) schema.ListNestedBlock {
 					Validators: []validator.String{
 						nonEmptyStringValidator{
 							fieldName: "contact_point",
-							message:   "contact_point must be non-empty if set; omit the attribute entirely to leave it unset",
+							message:   "contact_point must be non-empty if set; to use the default notification policy, remove the notification_settings block",
 						},
 						stringvalidator.ExactlyOneOf(path.MatchRelative().AtParent().AtName("policy")),
 					},
@@ -123,7 +123,7 @@ func notificationSettingsBlock(burn string) schema.ListNestedBlock {
 					Validators: []validator.String{
 						nonEmptyStringValidator{
 							fieldName: "policy",
-							message:   "policy must be non-empty if set; omit the attribute entirely to leave it unset",
+							message:   "policy must be non-empty if set; to use the default notification policy, remove the notification_settings block",
 						},
 					},
 				},

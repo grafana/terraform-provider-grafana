@@ -52,6 +52,8 @@ func TestAccResourceSlo(t *testing.T) {
 					resource.TestCheckNoResourceAttr("grafana_slo.test", "folder_uid"),
 					resource.TestCheckResourceAttr("grafana_slo.test", "alerting.0.fastburn.0.enrichment.0.type", "assistantInvestigation"),
 					resource.TestCheckResourceAttr("grafana_slo.test", "alerting.0.slowburn.0.enrichment.0.type", "assistantInvestigation"),
+					resource.TestCheckResourceAttr("grafana_slo.test", "alerting.0.fastburn.0.notification_settings.0.contact_point", randomName+" - On-call"),
+					resource.TestCheckResourceAttr("grafana_slo.test", "alerting.0.slowburn.0.notification_settings.#", "0"),
 					testutils.CheckLister("grafana_slo.test"),
 				),
 			},
@@ -113,17 +115,21 @@ func TestAccResourceSlo(t *testing.T) {
 			},
 			{
 				// Tests Create
-				Config: testutils.TestAccExample(t, "resources/grafana_slo/resource_ratio.tf"),
+				Config: testutils.TestAccExampleWithReplace(t, "resources/grafana_slo/resource_ratio.tf", map[string]string{
+					"Terraform Testing": randomName,
+				}),
 				Check: resource.ComposeTestCheckFunc(
 					testAccSloCheckExists("grafana_slo.ratio", &slo),
 					resource.TestCheckResourceAttrSet("grafana_slo.ratio", "id"),
-					resource.TestCheckResourceAttr("grafana_slo.ratio", "name", "Terraform Testing - Ratio Query"),
+					resource.TestCheckResourceAttr("grafana_slo.ratio", "name", randomName+" - Ratio Query"),
 					resource.TestCheckResourceAttr("grafana_slo.ratio", "description", "Terraform Description - Ratio Query"),
 					resource.TestCheckResourceAttr("grafana_slo.ratio", "query.0.type", "ratio"),
 					resource.TestCheckResourceAttr("grafana_slo.ratio", "query.0.ratio.0.success_metric", "kubelet_http_requests_total{status!~\"5..\"}"),
 					resource.TestCheckResourceAttr("grafana_slo.ratio", "query.0.ratio.0.total_metric", "kubelet_http_requests_total"),
 					resource.TestCheckResourceAttr("grafana_slo.ratio", "query.0.ratio.0.group_by_labels.0", "job"),
 					resource.TestCheckResourceAttr("grafana_slo.ratio", "query.0.ratio.0.group_by_labels.1", "instance"),
+					resource.TestCheckResourceAttr("grafana_slo.ratio", "alerting.0.fastburn.0.notification_settings.0.contact_point", randomName+" - Ratio Query On-call"),
+					resource.TestCheckResourceAttr("grafana_slo.ratio", "alerting.0.slowburn.0.notification_settings.0.contact_point", randomName+" - Ratio Query On-call"),
 				),
 			},
 			{

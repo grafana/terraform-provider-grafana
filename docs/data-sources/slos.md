@@ -18,6 +18,14 @@ Data source for retrieving all SLOs.
 ## Example Usage
 
 ```terraform
+resource "grafana_contact_point" "oncall" {
+  name = "Terraform Testing - On-call"
+
+  email {
+    addresses = ["oncall@example.com"]
+  }
+}
+
 resource "grafana_slo" "test" {
   name        = "Terraform Testing"
   description = "Terraform Description"
@@ -47,6 +55,9 @@ resource "grafana_slo" "test" {
       label {
         key   = "type"
         value = "slo"
+      }
+      notification_settings {
+        contact_point = grafana_contact_point.oncall.name
       }
     }
 

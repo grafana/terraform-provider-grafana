@@ -1,3 +1,11 @@
+resource "grafana_contact_point" "oncall" {
+  name = "Terraform Testing - Ratio Query On-call"
+
+  email {
+    addresses = ["oncall@example.com"]
+  }
+}
+
 resource "grafana_slo" "ratio" {
   name        = "Terraform Testing - Ratio Query"
   description = "Terraform Description - Ratio Query"
@@ -30,6 +38,9 @@ resource "grafana_slo" "ratio" {
         key   = "description"
         value = "Error budget is burning too fast"
       }
+      notification_settings {
+        contact_point = grafana_contact_point.oncall.name
+      }
     }
 
     slowburn {
@@ -40,6 +51,9 @@ resource "grafana_slo" "ratio" {
       annotation {
         key   = "description"
         value = "Error budget is burning too fast"
+      }
+      notification_settings {
+        contact_point = grafana_contact_point.oncall.name
       }
     }
   }

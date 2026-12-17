@@ -1,3 +1,11 @@
+resource "grafana_contact_point" "oncall" {
+  name = "Terraform Testing - On-call"
+
+  email {
+    addresses = ["oncall@example.com"]
+  }
+}
+
 resource "grafana_slo" "test" {
   name        = "Terraform Testing"
   description = "Terraform Description"
@@ -31,6 +39,11 @@ resource "grafana_slo" "test" {
       enrichment {
         type = "assistantInvestigation"
       }
+      # Send fast burn alerts to a contact point. To route them through a named
+      # notification policy instead, set policy in place of contact_point.
+      notification_settings {
+        contact_point = grafana_contact_point.oncall.name
+      }
     }
 
     slowburn {
@@ -45,6 +58,8 @@ resource "grafana_slo" "test" {
       enrichment {
         type = "assistantInvestigation"
       }
+      # With no notification_settings block, slow burn alerts use the default
+      # notification policy.
     }
   }
 }
