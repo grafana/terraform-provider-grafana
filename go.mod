@@ -31,7 +31,7 @@ require (
 	github.com/grafana/k6-cloud-openapi-client-go v0.0.3-0.20260625132134-c48eae4f9a18
 	github.com/grafana/machine-learning-go-client v0.8.2
 	github.com/grafana/river v0.3.0
-	github.com/grafana/slo-openapi-client/go/slo v0.0.0-20261112195329-21f869ea4eb7
+	github.com/grafana/slo-openapi-client/go/slo v0.0.0-20261216163413-d1bb5f14939f
 	github.com/grafana/synthetic-monitoring-agent v0.72.0
 	github.com/grafana/synthetic-monitoring-api-go-client v0.20.5
 	github.com/hashicorp/go-cleanhttp v0.5.2
@@ -258,6 +258,3 @@ require (
 
 // https://github.com/hashicorp/terraform-exec/issues/423
 replace github.com/hashicorp/terraform-exec v0.22.0 => github.com/hrmsk66/terraform-exec v0.21.0
-
-// TODO(remove before merging): local client regenerated from the slo repo branch alert-routing/6-integration-test
-replace github.com/grafana/slo-openapi-client/go/slo => github.com/grafana/slo-openapi-client-local/slo

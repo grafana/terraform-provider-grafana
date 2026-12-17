@@ -261,8 +261,8 @@ github.com/grafana/pyroscope-go/godeltaprof v0.1.12 h1:X6OemT2WcLtxdmNukEQuIp0c+
 github.com/grafana/pyroscope-go/godeltaprof v0.1.12/go.mod h1:aNSXN1bn1VHAd06EiepmwhAabHsMc67gx8itecdF2c8=
 github.com/grafana/river v0.3.0 h1:6TsaR/vkkcppUM9I0muGbPIUedCtpPu6OWreE5+CE6g=
 github.com/grafana/river v0.3.0/go.mod h1:icSidCSHYXJUYy6TjGAi/D+X7FsP7Gc7cxvBUIwYMmY=
-github.com/grafana/slo-openapi-client/go/slo v0.0.0-20261112195329-21f869ea4eb7 h1:il1Fx188D1PX+jOZxqaILcc0LerwnT25EJbrOvb/8MI=
-github.com/grafana/slo-openapi-client/go/slo v0.0.0-20261112195329-21f869ea4eb7/go.mod h1:QO+DOKYQzwHcJKsemop2s5XEjyUVBdjeazwSkioPLbw=
+github.com/grafana/slo-openapi-client/go/slo v0.0.0-20261216163413-d1bb5f14939f h1:qxbLQMqcgtiX8crWENUn8EH9TUFWsg9Nxd0ZddclZ7E=
+github.com/grafana/slo-openapi-client/go/slo v0.0.0-20261216163413-d1bb5f14939f/go.mod h1:QO+DOKYQzwHcJKsemop2s5XEjyUVBdjeazwSkioPLbw=
 github.com/grafana/synthetic-monitoring-agent v0.72.0 h1:pVR//z47l5f2faQ+gh0Qzn3nomNtxwIezFwBzoUsCYE=
 github.com/grafana/synthetic-monitoring-agent v0.72.0/go.mod h1:alk4FPQ7Kw9yD9J4iBKz1ji6uXVRwDwNtT04UCl5mX4=
 github.com/grafana/synthetic-monitoring-api-go-client v0.20.5 h1:FTJ4XEQQ8BSRp44MQWHphG/rZPZuN9D88b5Kruxme5A=
