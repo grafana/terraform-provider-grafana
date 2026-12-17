@@ -112,3 +112,60 @@ resource "grafana_apps_folder_folder_v1" "child" {
 }
 `, randSuffix)
 }
+
+// TestAccFolderV1_parallelCreate creates many folders in a single apply, some of them nested under
+// a shared parent. Terraform applies independent resources concurrently, so this exercises
+// concurrent creates against the folder API, which the legacy grafana_folder resource guards with a
+// mutex.
+func TestAccFolderV1_parallelCreate(t *testing.T) {
+	testutils.CheckOSSTestsEnabled(t, ">=13.0.0")
+
+	randSuffix := acctest.RandString(6)
+
+	terraformresource.ParallelTest(t, terraformresource.TestCase{
+		ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
+		Steps: []terraformresource.TestStep{
+			{
+				Config: testAccFolderV1Many(randSuffix, 20),
+				Check: terraformresource.ComposeTestCheckFunc(
+					terraformresource.TestCheckResourceAttr("grafana_apps_folder_folder_v1.root.0", "spec.title", "Root 0"),
+					terraformresource.TestCheckResourceAttr("grafana_apps_folder_folder_v1.root.19", "spec.title", "Root 19"),
+					terraformresource.TestCheckResourceAttr("grafana_apps_folder_folder_v1.child.19", "spec.title", "Child 19"),
+				),
+			},
+			{
+				Config:   testAccFolderV1Many(randSuffix, 20),
+				PlanOnly: true,
+			},
+		},
+	})
+}
+
+func testAccFolderV1Many(randSuffix string, n int) string {
+	return fmt.Sprintf(`
+resource "grafana_apps_folder_folder_v1" "root" {
+  count = %[2]d
+
+  metadata {
+    uid = "test-many-root-${count.index}-%[1]s"
+  }
+
+  spec {
+    title = "Root ${count.index}"
+  }
+}
+
+resource "grafana_apps_folder_folder_v1" "child" {
+  count = %[2]d
+
+  metadata {
+    uid        = "test-many-child-${count.index}-%[1]s"
+    folder_uid = grafana_apps_folder_folder_v1.root[count.index].metadata.uid
+  }
+
+  spec {
+    title = "Child ${count.index}"
+  }
+}
+`, randSuffix, n)
+}
