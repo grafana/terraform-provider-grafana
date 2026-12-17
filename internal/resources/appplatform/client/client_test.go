@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/grafana/terraform-provider-grafana/v4/internal/resources/appplatform/client"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/resources/appplatform/client"
 	"github.com/stretchr/testify/require"
 	"k8s.io/client-go/rest"
 )

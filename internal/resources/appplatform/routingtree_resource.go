@@ -6,7 +6,7 @@ import (
 
 	"github.com/grafana/grafana/apps/alerting/notifications/pkg/apis/alertingnotifications/v1beta1"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
-	"github.com/grafana/terraform-provider-grafana/v4/internal/common"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/common"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -186,8 +186,10 @@ Requires Grafana 13.1+ with the ` + "`alertingMultiplePolicies`" + ` [feature to
 					"routes": routeBlock(supportedRouteTreeDepth),
 				},
 			},
-			SpecParser: parseRoutingTreeSpec,
-			SpecSaver:  saveRoutingTreeSpec,
+			// Shares the org's Alertmanager config with other resources, so concurrent creates can 409.
+			RetryCreateOnConflict: true,
+			SpecParser:            parseRoutingTreeSpec,
+			SpecSaver:             saveRoutingTreeSpec,
 		})
 }
 

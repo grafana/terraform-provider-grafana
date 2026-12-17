@@ -14,7 +14,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 
 	assertsapi "github.com/grafana/grafana-asserts-public-clients/go/gcom"
-	"github.com/grafana/terraform-provider-grafana/v4/internal/common"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/common"
 )
 
 // TerraformManagedBy is the value used to mark resources as managed by Terraform.

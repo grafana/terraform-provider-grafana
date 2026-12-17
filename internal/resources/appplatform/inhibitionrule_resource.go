@@ -6,7 +6,7 @@ import (
 
 	"github.com/grafana/grafana/apps/alerting/notifications/pkg/apis/alertingnotifications/v1beta1"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
-	"github.com/grafana/terraform-provider-grafana/v4/internal/common"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/common"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -65,8 +65,10 @@ Manages Grafana Inhibition Rules.
 					},
 				},
 			},
-			SpecParser: parseInhibitionRuleSpec,
-			SpecSaver:  saveInhibitionRuleSpec,
+			// Shares the org's Alertmanager config with other resources, so concurrent creates can 409.
+			RetryCreateOnConflict: true,
+			SpecParser:            parseInhibitionRuleSpec,
+			SpecSaver:             saveInhibitionRuleSpec,
 		})
 }
 

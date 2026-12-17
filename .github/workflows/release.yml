@@ -31,7 +31,7 @@ jobs:
     #  - run-cloud-tests
     steps:
     - name: Checkout
-      uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+      uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       with:
         persist-credentials: false
     - name: Unshallow
@@ -41,14 +41,14 @@ jobs:
     # below does not clobber the generated changelog used for the release notes.
     - name: Generate changelog
       id: changelog
-      uses: orhun/git-cliff-action@c93ef52f3d0ddcdcc9bd5447d98d458a11cd4f72 # v4.7.1
+      uses: orhun/git-cliff-action@a9a95522b26fe6403f7bb24031f21fb573d0f5ff # v4.9.1
       with:
         args: --latest --strip header --output git-cliff/RELEASE_NOTES.md
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     - name: Compute expected version
       id: expected_version
-      uses: orhun/git-cliff-action@c93ef52f3d0ddcdcc9bd5447d98d458a11cd4f72 # v4.7.1
+      uses: orhun/git-cliff-action@a9a95522b26fe6403f7bb24031f21fb573d0f5ff # v4.9.1
       with:
         args: --bumped-version --output git-cliff/bumped-version.txt
       env:
@@ -92,7 +92,7 @@ jobs:
 
         echo "Semver validation passed."
     - name: Free Disk Space
-      uses: jlumbroso/free-disk-space@54081f138730dfa15788a46383842cd2f914a1be # v1.3.1
+      uses: jlumbroso/free-disk-space@3f13feab2962a87273d379ebc36ea159527e6cc9 # v1.3.2
       with:
         tool-cache: false
         android: true
@@ -107,7 +107,8 @@ jobs:
         go-version-file: go.mod
         cache: false
     - name: Get secrets
-      uses: grafana/shared-workflows/actions/get-vault-secrets@f619a637e489e8e7749cf4966ee2776e4178a303
+      id: get-secrets
+      uses: grafana/shared-workflows/actions/get-vault-secrets@9db747257befb42b5a69e806d2eb3f722110e0e0 # get-vault-secrets/v2.2.1
       with:
         repo_secrets: |
           GPG_PRIVATE_KEY=gpg:private-key
@@ -116,8 +117,8 @@ jobs:
       id: import_gpg
       uses: crazy-max/ghaction-import-gpg@e89d40939c28e39f97cf32126055eeae86ba74ec # v6.3.0
       with:
-        gpg_private_key: ${{ env.GPG_PRIVATE_KEY }}
-        passphrase: ${{ env.PASSPHRASE }}
+        gpg_private_key: ${{ fromJSON(steps.get-secrets.outputs.secrets).GPG_PRIVATE_KEY }}
+        passphrase: ${{ fromJSON(steps.get-secrets.outputs.secrets).PASSPHRASE }}
     # git-cliff-action writes under git-cliff/ (untracked). GoReleaser refuses to run when git is dirty.
     - name: Prepare release notes outside repo for GoReleaser
       env:

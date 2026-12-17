@@ -6,10 +6,10 @@ import (
 	"os"
 	"slices"
 
-	"github.com/grafana/terraform-provider-grafana/v4/internal/common"
-	"github.com/grafana/terraform-provider-grafana/v4/internal/resources/cloud"
-	"github.com/grafana/terraform-provider-grafana/v4/internal/resources/grafana"
-	"github.com/grafana/terraform-provider-grafana/v4/pkg/provider"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/common"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/resources/cloud"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/resources/grafana"
+	"github.com/grafana/terraform-provider-grafana/v5/pkg/provider"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/terraform"
 )

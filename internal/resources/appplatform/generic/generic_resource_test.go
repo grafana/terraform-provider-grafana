@@ -10,7 +10,7 @@ import (
 
 	goapi "github.com/grafana/grafana-openapi-client-go/client"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
-	"github.com/grafana/terraform-provider-grafana/v4/internal/resources/appplatform/client"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/resources/appplatform/client"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	tfrsc "github.com/hashicorp/terraform-plugin-framework/resource"
@@ -21,7 +21,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"k8s.io/client-go/rest"
 
-	"github.com/grafana/terraform-provider-grafana/v4/internal/common"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/common"
 )
 
 func TestResolveGenericInputFromManifest(t *testing.T) {

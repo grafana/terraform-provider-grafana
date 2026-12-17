@@ -3,7 +3,7 @@ package cloudintegrationsapi
 import (
 	"testing"
 
-	"github.com/grafana/terraform-provider-grafana/v4/internal/common/cloudintegrationsapi/models"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/common/cloudintegrationsapi/models"
 	"github.com/stretchr/testify/assert"
 )
 

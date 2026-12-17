@@ -7,7 +7,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 
-	"github.com/grafana/terraform-provider-grafana/v4/internal/common"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/common"
 )
 
 func grafanaClientResourceValidation(d *schema.ResourceData, m any) error {
@@ -121,6 +121,7 @@ var Resources = addValidationToResources(
 	resourceDataSourceCacheConfig(),
 	resourceDatasourcePermission(),
 	resourceFolder(),
+	makeResourceFolderOwner(),
 	makeResourceFolderPermission(),
 	resourceLibraryPanel(),
 	resourceMessageTemplate(),

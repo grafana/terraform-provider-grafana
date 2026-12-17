@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/grafana/terraform-provider-grafana/v4/internal/common"
-	"github.com/grafana/terraform-provider-grafana/v4/internal/testutils"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/common"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/testutils"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/terraform"
 )
@@ -43,7 +43,7 @@ func TestAccCloudIntegrationResource(t *testing.T) {
 	// Note, we don't actually expose installed dashboards/alerts to the client,
 	// so the best we can test here is success in changes
 	resource.ParallelTest(t, resource.TestCase{
-		ProtoV5ProviderFactories: testutils.ProtoV5ProviderFactories,
+		ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			// Create with only required fields (alerts_enabled defaults to true)
 			{

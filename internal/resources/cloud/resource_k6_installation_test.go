@@ -10,7 +10,7 @@ import (
 
 	"github.com/grafana/grafana-com-public-clients/go/gcom"
 
-	"github.com/grafana/terraform-provider-grafana/v4/internal/testutils"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/testutils"
 )
 
 func TestAccK6Installation(t *testing.T) {
@@ -28,7 +28,7 @@ func TestAccK6Installation(t *testing.T) {
 	var installationID string
 
 	resource.ParallelTest(t, resource.TestCase{
-		ProtoV5ProviderFactories: testutils.ProtoV5ProviderFactories,
+		ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
 		CheckDestroy:             testAccStackCheckDestroy(&stack),
 		Steps: []resource.TestStep{
 			{

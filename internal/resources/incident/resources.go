@@ -7,12 +7,13 @@ import (
 	incident "github.com/grafana/incident-go"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 
-	"github.com/grafana/terraform-provider-grafana/v4/internal/common"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/common"
 )
 
 var Resources = []*common.Resource{
 	makeResourceRole().WithLister(listRoleIDs),
 	makeResourceSeverity().WithLister(listSeverityIDs),
+	makeResourceCustomField().WithLister(listCustomFieldIDs),
 }
 
 func withClientForResource(req resource.ConfigureRequest, resp *resource.ConfigureResponse) (*incident.Client, error) {

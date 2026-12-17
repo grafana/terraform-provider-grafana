@@ -59,7 +59,7 @@ func Provider(version string) *schema.Provider {
 			"retries": {
 				Type:        schema.TypeInt,
 				Optional:    true,
-				Description: "The amount of retries to use for Grafana API and Grafana Cloud API calls. May alternatively be set via the `GRAFANA_RETRIES` environment variable.",
+				Description: "The amount of retries to use for Grafana API, Grafana Cloud API and OnCall API calls. May alternatively be set via the `GRAFANA_RETRIES` environment variable.",
 			},
 			"retry_status_codes": {
 				Type:        schema.TypeSet,
@@ -70,7 +70,7 @@ func Provider(version string) *schema.Provider {
 			"retry_wait": {
 				Type:        schema.TypeInt,
 				Optional:    true,
-				Description: "The amount of time in seconds to wait between retries for Grafana API and Grafana Cloud API calls. May alternatively be set via the `GRAFANA_RETRY_WAIT` environment variable.",
+				Description: "The amount of time in seconds to wait between retries for Grafana API, Grafana Cloud API and OnCall API calls. May alternatively be set via the `GRAFANA_RETRY_WAIT` environment variable.",
 			},
 			"org_id": {
 				Type:        schema.TypeInt,
@@ -214,6 +214,23 @@ func Provider(version string) *schema.Provider {
 				Sensitive:   true,
 				Description: "The k6 Cloud API token. May alternatively be set via the `GRAFANA_K6_ACCESS_TOKEN` environment variable.",
 			},
+
+			"adaptive_traces_auth": {
+				Type:        schema.TypeString,
+				Optional:    true,
+				Sensitive:   true,
+				Description: "A Grafana Adaptive Traces basic auth in the `traces_user_id:token` format. May alternatively be set via the `GRAFANA_ADAPTIVE_TRACES_AUTH` environment variable.",
+				ValidateFunc: validation.StringMatch(
+					regexp.MustCompile(`^[^:]+:[^:]+$`),
+					"must be in the format `traces_user_id:token`",
+				),
+			},
+			"adaptive_traces_url": {
+				Type:         schema.TypeString,
+				Optional:     true,
+				Description:  "The base URL of the stack's Grafana Cloud Traces instance, which is the stack's `traces_url`. Leave out the `/tempo` that the Grafana Cloud Portal shows at the end of this URL. May alternatively be set via the `GRAFANA_ADAPTIVE_TRACES_URL` environment variable.",
+				ValidateFunc: validation.IsURLWithHTTPorHTTPS,
+			},
 		},
 
 		ResourcesMap:   legacySDKResources(),
@@ -294,6 +311,8 @@ func configure(version string, p *schema.Provider) func(context.Context, *schema
 			FrontendO11yAPIAccessToken: stringValueOrNull(d, "frontend_o11y_api_access_token"),
 			K6URL:                      stringValueOrNull(d, "k6_url"),
 			K6AccessToken:              stringValueOrNull(d, "k6_access_token"),
+			AdaptiveTracesAuth:         stringValueOrNull(d, "adaptive_traces_auth"),
+			AdaptiveTracesURL:          stringValueOrNull(d, "adaptive_traces_url"),
 			StoreDashboardSha256:       boolValueOrNull(d, "store_dashboard_sha256"),
 			HTTPHeaders:                headers,
 			Retries:                    int64ValueOrNull(d, "retries"),

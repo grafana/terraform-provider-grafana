@@ -13,7 +13,7 @@ import (
 	"github.com/grafana/grafana-openapi-client-go/client/search"
 	"github.com/grafana/grafana-openapi-client-go/models"
 
-	"github.com/grafana/terraform-provider-grafana/v4/internal/common"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/common"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/retry"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
@@ -31,6 +31,8 @@ assign a folder to a team ("team folders"), use ` + "`grafana_apps_folder_folder
 which manages folders through the App Platform API and supports ` + "`metadata.owner_references`" + `.
 That resource's documentation includes a guide for moving an existing folder over without
 recreating it.
+
+To set the owning team without changing folder permissions on the legacy API, use the [grafana_folder_owner resource](https://registry.terraform.io/providers/grafana/grafana/latest/docs/resources/folder_owner).
 
 * [Official documentation](https://grafana.com/docs/grafana/latest/dashboards/manage-dashboards/)
 * [HTTP API](https://grafana.com/docs/grafana/latest/developer-resources/api-reference/http-api/folder/)

@@ -4,9 +4,9 @@ import (
 	"context"
 
 	"connectrpc.com/connect"
-	pipelinev1 "github.com/grafana/fleet-management-api/api/gen/proto/go/pipeline/v1"
-	"github.com/grafana/fleet-management-api/api/gen/proto/go/pipeline/v1/pipelinev1connect"
-	"github.com/grafana/terraform-provider-grafana/v4/internal/common"
+	pipelinev2 "github.com/grafana/fleet-management-api/api/gen/proto/go/pipeline/v2"
+	"github.com/grafana/fleet-management-api/api/gen/proto/go/pipeline/v2/pipelinev2connect"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/common"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -37,7 +37,7 @@ var (
 )
 
 type pipelineResource struct {
-	client pipelinev1connect.PipelineServiceClient
+	client pipelinev2connect.PipelineServiceClient
 }
 
 func newPipelineResource() *common.Resource {
@@ -143,7 +143,7 @@ Required access policy scopes:
 }
 
 func (r *pipelineResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	getIDReq := &pipelinev1.GetPipelineIDRequest{
+	getIDReq := &pipelinev2.GetPipelineIDRequest{
 		Name: req.ID,
 	}
 	getIDResp, err := r.client.GetPipelineID(ctx, connect.NewRequest(getIDReq))
@@ -152,7 +152,7 @@ func (r *pipelineResource) ImportState(ctx context.Context, req resource.ImportS
 		return
 	}
 
-	getReq := &pipelinev1.GetPipelineRequest{
+	getReq := &pipelinev2.GetPipelineRequest{
 		Id: getIDResp.Msg.Id,
 	}
 	getResp, err := r.client.GetPipeline(ctx, connect.NewRequest(getReq))
@@ -188,7 +188,7 @@ func (r *pipelineResource) Create(ctx context.Context, req resource.CreateReques
 		return
 	}
 
-	createReq := &pipelinev1.CreatePipelineRequest{
+	createReq := &pipelinev2.CreatePipelineRequest{
 		Pipeline: pipeline,
 	}
 	createResp, err := r.client.CreatePipeline(ctx, connect.NewRequest(createReq))
@@ -197,7 +197,7 @@ func (r *pipelineResource) Create(ctx context.Context, req resource.CreateReques
 		return
 	}
 
-	getReq := &pipelinev1.GetPipelineRequest{
+	getReq := &pipelinev2.GetPipelineRequest{
 		Id: *createResp.Msg.Id,
 	}
 	getResp, err := r.client.GetPipeline(ctx, connect.NewRequest(getReq))
@@ -227,7 +227,7 @@ func (r *pipelineResource) Read(ctx context.Context, req resource.ReadRequest, r
 		return
 	}
 
-	getReq := &pipelinev1.GetPipelineRequest{
+	getReq := &pipelinev2.GetPipelineRequest{
 		Id: data.ID.ValueString(),
 	}
 	getResp, err := r.client.GetPipeline(ctx, connect.NewRequest(getReq))
@@ -268,7 +268,7 @@ func (r *pipelineResource) Update(ctx context.Context, req resource.UpdateReques
 		return
 	}
 
-	updateReq := &pipelinev1.UpdatePipelineRequest{
+	updateReq := &pipelinev2.UpdatePipelineRequest{
 		Pipeline: pipeline,
 	}
 	_, err := r.client.UpdatePipeline(ctx, connect.NewRequest(updateReq))
@@ -277,7 +277,7 @@ func (r *pipelineResource) Update(ctx context.Context, req resource.UpdateReques
 		return
 	}
 
-	getReq := &pipelinev1.GetPipelineRequest{
+	getReq := &pipelinev2.GetPipelineRequest{
 		Id: *pipeline.Id,
 	}
 	getResp, err := r.client.GetPipeline(ctx, connect.NewRequest(getReq))
@@ -307,7 +307,7 @@ func (r *pipelineResource) Delete(ctx context.Context, req resource.DeleteReques
 		return
 	}
 
-	deleteReq := &pipelinev1.DeletePipelineRequest{
+	deleteReq := &pipelinev2.DeletePipelineRequest{
 		Id: data.ID.ValueString(),
 	}
 	_, err := r.client.DeletePipeline(ctx, connect.NewRequest(deleteReq))

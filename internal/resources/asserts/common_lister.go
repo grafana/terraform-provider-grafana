@@ -5,7 +5,7 @@ import (
 	"fmt"
 
 	assertsapi "github.com/grafana/grafana-asserts-public-clients/go/gcom"
-	"github.com/grafana/terraform-provider-grafana/v4/internal/common"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/common"
 )
 
 // assertsListerFunction is a helper function that wraps a lister function to be used more easily in Asserts resources.

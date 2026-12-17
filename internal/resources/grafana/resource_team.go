@@ -11,7 +11,7 @@ import (
 	goapi "github.com/grafana/grafana-openapi-client-go/client"
 	"github.com/grafana/grafana-openapi-client-go/client/teams"
 	"github.com/grafana/grafana-openapi-client-go/models"
-	"github.com/grafana/terraform-provider-grafana/v4/internal/common"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/common"
 	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
@@ -151,15 +151,15 @@ func removeMembersFromAdmins(members, admins []string) (filteredAdmins, demoted 
 	return filteredAdmins, demoted
 }
 
-type teamPrivateGetter interface {
+type privateStateGetter interface {
 	GetKey(context.Context, string) ([]byte, diag.Diagnostics)
 }
 
-type teamPrivateSetter interface {
+type privateStateSetter interface {
 	SetKey(context.Context, string, []byte) diag.Diagnostics
 }
 
-func teamAdminsConfiguredFromPrivate(ctx context.Context, private teamPrivateGetter) (bool, diag.Diagnostics) {
+func teamAdminsConfiguredFromPrivate(ctx context.Context, private privateStateGetter) (bool, diag.Diagnostics) {
 	if private == nil {
 		return false, nil
 	}
@@ -175,7 +175,7 @@ func teamAdminsConfiguredFromPrivate(ctx context.Context, private teamPrivateGet
 	return configured, diags
 }
 
-func setTeamAdminsConfiguredPrivate(ctx context.Context, private teamPrivateSetter, configured bool) diag.Diagnostics {
+func setTeamAdminsConfiguredPrivate(ctx context.Context, private privateStateSetter, configured bool) diag.Diagnostics {
 	if private == nil {
 		return nil
 	}
@@ -372,7 +372,7 @@ func (r *teamResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 					"Team Sync can be provisioned using [grafana_team_external_group resource](https://registry.terraform.io/providers/grafana/grafana/latest/docs/resources/team_external_group).",
 			},
 		},
-		// preferences and team_sync use Blocks (not Attributes) for protocol v5 mux compatibility.
+		// preferences and team_sync use Blocks (not Attributes) to keep the block syntax of the SDKv2 resource.
 		Blocks: map[string]schema.Block{
 			"preferences": schema.ListNestedBlock{
 				Validators: []validator.List{

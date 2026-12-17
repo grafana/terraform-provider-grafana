@@ -3,7 +3,7 @@ package agento11y
 import (
 	"context"
 
-	"github.com/grafana/terraform-provider-grafana/v4/internal/common"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/common"
 )
 
 // listCollectionIDs lists the IDs of all collections visible to the caller.

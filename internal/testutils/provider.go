@@ -11,14 +11,14 @@ import (
 	"testing"
 
 	"github.com/Masterminds/semver/v3"
-	"github.com/grafana/terraform-provider-grafana/v4/pkg/provider"
-	"github.com/hashicorp/terraform-plugin-go/tfprotov5"
+	"github.com/grafana/terraform-provider-grafana/v5/pkg/provider"
+	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/terraform"
 )
 
 var (
-	// ProtoV5ProviderFactories is a static map containing the grafana provider instance
+	// ProtoV6ProviderFactories is a static map containing the grafana provider instance
 	// It is used to configure the provider in acceptance tests.
 	//
 	// We intentionally do NOT call ConfigureProvider eagerly here: Terraform
@@ -30,8 +30,8 @@ var (
 	// producing spurious "missing configuration" errors for resources routed
 	// through aliased providers whose attributes depend on resource outputs
 	// that aren't known yet at validation time.
-	ProtoV5ProviderFactories = map[string]func() (tfprotov5.ProviderServer, error){
-		"grafana": func() (tfprotov5.ProviderServer, error) {
+	ProtoV6ProviderFactories = map[string]func() (tfprotov6.ProviderServer, error){
+		"grafana": func() (tfprotov6.ProviderServer, error) {
 			ctx := context.Background()
 			return provider.MakeProviderServer(ctx, "testacc")
 		},
@@ -140,6 +140,14 @@ func CheckOSSTestsEnabled(t *testing.T, semverConstraintOptional ...string) {
 	checkSemverConstraint(t, semverConstraintOptional...)
 }
 
+// CheckFolderOwnerTestsEnabled selects OSS CI configurations with a folder
+// backend that persists ownerReferences. The v1beta1 route alone is not enough:
+// Grafana 12.2 with legacy storage accepts the patch but discards the metadata.
+func CheckFolderOwnerTestsEnabled(t *testing.T) {
+	t.Helper()
+	CheckOSSTestsEnabled(t, ">=12.4.0")
+}
+
 // CheckCloudTestsEnabled checks if the cloud tests are enabled. This should be the first line of any test that tests Cloud API features
 func CheckCloudAPITestsEnabled(t *testing.T) {
 	t.Helper()
@@ -233,6 +241,22 @@ func CheckAgentObservabilityTestsEnabled(t *testing.T) {
 	CheckEnvVarsSet(t,
 		"GRAFANA_URL",
 		"GRAFANA_AUTH",
+	)
+}
+
+// CheckAdaptiveTracesTestsEnabled checks if the Grafana Adaptive Traces acceptance tests are enabled. They need a
+// Cloud stack dedicated to testing, because creating the first sampling policy starts filtering and deleting the last
+// one stops it, and the stack must not already have an active diversity or volumetric policy.
+func CheckAdaptiveTracesTestsEnabled(t *testing.T) {
+	t.Helper()
+
+	if !AccTestsEnabled("TF_ACC_ADAPTIVE_TRACES") {
+		t.Skip("TF_ACC_ADAPTIVE_TRACES must be set to a truthy value for Grafana Adaptive Traces acceptance tests")
+	}
+
+	CheckEnvVarsSet(t,
+		"GRAFANA_ADAPTIVE_TRACES_URL",
+		"GRAFANA_ADAPTIVE_TRACES_AUTH",
 	)
 }
 

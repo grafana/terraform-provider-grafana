@@ -16,12 +16,24 @@ import (
 	sm "github.com/grafana/synthetic-monitoring-agent/pkg/pb/synthetic_monitoring"
 	smapi "github.com/grafana/synthetic-monitoring-api-go-client"
 	"github.com/grafana/synthetic-monitoring-api-go-client/model"
-	"github.com/grafana/terraform-provider-grafana/v4/internal/common"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/common"
 )
 
 const (
 	checkDefaultTimeout          = 3000
 	checkMultiHTTPDefaultTimeout = 5000
+)
+
+// Descriptions for fields that can hold a secret reference. Only HTTP checks
+// resolve secret references. tls_config is shared with TCP and gRPC checks, so
+// its fields use tlsSecretReferenceDescription, which limits the claim to HTTP
+// checks.
+//
+//nolint:gosec // Description text, not credentials.
+const (
+	secretReferenceText           = "`${secrets.<name>}` reference, which is resolved from Grafana Secrets Manager at check time. In Terraform HCL, escape the leading `$` (`$${secrets.<name>}`) so Terraform doesn't interpolate it. All probes assigned to the check must support protocol secrets, otherwise the API rejects the check."
+	secretReferenceDescription    = " It can hold a " + secretReferenceText
+	tlsSecretReferenceDescription = " In HTTP checks, it can hold a " + secretReferenceText
 )
 
 var (
@@ -53,17 +65,17 @@ var (
 					Default:     false,
 				},
 				"ca_cert": {
-					Description: "CA certificate in PEM format.",
+					Description: "CA certificate in PEM format." + tlsSecretReferenceDescription,
 					Type:        schema.TypeString,
 					Optional:    true,
 				},
 				"client_cert": {
-					Description: "Client certificate in PEM format.",
+					Description: "Client certificate in PEM format." + tlsSecretReferenceDescription,
 					Type:        schema.TypeString,
 					Optional:    true,
 				},
 				"client_key": {
-					Description: "Client key in PEM format.",
+					Description: "Client key in PEM format." + tlsSecretReferenceDescription,
 					Type:        schema.TypeString,
 					Optional:    true,
 					Sensitive:   true,
@@ -287,7 +299,7 @@ var (
 				Elem:        syntheticMonitoringCheckSettingsHTTPBasicAuth,
 			},
 			"bearer_token": {
-				Description: "Token for use with bearer authorization header.",
+				Description: "Token for use with bearer authorization header." + secretReferenceDescription,
 				Type:        schema.TypeString,
 				Optional:    true,
 				Sensitive:   true,
@@ -373,10 +385,11 @@ var (
 				Optional:    true,
 			},
 			"secret_manager_enabled": {
-				Description: "Enable secret manager so that `${secrets.<name>}` references in the bearer token, basic auth password, and TLS certificate/key fields are resolved from Grafana Secrets Manager at check time. In Terraform HCL, escape the leading `$` (`$${secrets.<name>}`) so the reference is passed through literally rather than interpolated by Terraform. All probes assigned to the check must support protocol secrets, otherwise the API rejects the check.",
+				Description: "The API ignores this value. It turns on secret manager by itself when the bearer token, basic auth password, or TLS certificate/key fields hold `${secrets.<name>}` references. On refresh, the provider keeps the value from state, so changes made outside Terraform don't show a diff.",
 				Type:        schema.TypeBool,
 				Optional:    true,
 				Default:     false,
+				Deprecated:  "`secret_manager_enabled` has no effect: the API turns on secret manager from the `${secrets.<name>}` references in the check settings. Remove `secret_manager_enabled` from your configuration.",
 			},
 		},
 	}
@@ -389,7 +402,7 @@ var (
 				Required:    true,
 			},
 			"password": {
-				Description: "Basic auth password.",
+				Description: "Basic auth password." + secretReferenceDescription,
 				Type:        schema.TypeString,
 				Required:    true,
 				Sensitive:   true,
@@ -457,8 +470,8 @@ var (
 				Default:     false,
 			},
 			"query_response": {
-				Description: "The query sent in the TCP probe and the expected associated response.",
-				Type:        schema.TypeSet,
+				Description: "The query sent in the TCP probe and the expected associated response. Steps run in the order they are defined.",
+				Type:        schema.TypeList,
 				Optional:    true,
 				Elem:        syntheticMonitoringCheckSettingsTCPQueryResponse,
 			},
@@ -896,6 +909,30 @@ func resourceCheckCreate(ctx context.Context, d *schema.ResourceData, c *smapi.C
 	return resourceCheckRead(ctx, d, c)
 }
 
+func firstSetElem(v any) (map[string]any, bool) {
+	s, ok := v.(*schema.Set)
+	if !ok || s.Len() == 0 {
+		return nil, false
+	}
+	m, ok := s.List()[0].(map[string]any)
+	return m, ok
+}
+
+// secretManagerEnabledFromState returns secret_manager_enabled from the http
+// block in state, or false when state has none, as on import.
+func secretManagerEnabledFromState(d *schema.ResourceData) bool {
+	settings, ok := firstSetElem(d.Get("settings"))
+	if !ok {
+		return false
+	}
+	h, ok := firstSetElem(settings["http"])
+	if !ok {
+		return false
+	}
+	enabled, _ := h["secret_manager_enabled"].(bool)
+	return enabled
+}
+
 //nolint:gocyclo
 func resourceCheckRead(ctx context.Context, d *schema.ResourceData, c *smapi.Client) diag.Diagnostics {
 	id, err := resourceCheckID.Single(d.Id())
@@ -1002,7 +1039,7 @@ func resourceCheckRead(ctx context.Context, d *schema.ResourceData, c *smapi.Cli
 		})
 	case chk.Settings.Http != nil:
 		http := schema.NewSet(
-			schema.HashResource(syntheticMonitoringCheckSettingsPing),
+			schema.HashResource(syntheticMonitoringCheckSettingsHTTP),
 			[]any{},
 		)
 		basicAuth := schema.Set{}
@@ -1057,7 +1094,7 @@ func resourceCheckRead(ctx context.Context, d *schema.ResourceData, c *smapi.Cli
 			"fail_if_header_not_matches_regexp": headerMatch(chk.Settings.Http.FailIfHeaderNotMatchesRegexp),
 			"compression":                       compression,
 			"cache_busting_query_param_name":    chk.Settings.Http.CacheBustingQueryParamName,
-			"secret_manager_enabled":            chk.Settings.Http.SecretManagerEnabled,
+			"secret_manager_enabled":            secretManagerEnabledFromState(d),
 		})
 
 		settings.Add(map[string]any{
@@ -1082,12 +1119,9 @@ func resourceCheckRead(ctx context.Context, d *schema.ResourceData, c *smapi.Cli
 			schema.HashResource(syntheticMonitoringCheckSettingsTCP),
 			[]any{},
 		)
-		queryResponse := schema.NewSet(
-			schema.HashResource(syntheticMonitoringCheckSettingsTCPQueryResponse),
-			[]any{},
-		)
+		queryResponse := []any{}
 		for _, qr := range chk.Settings.Tcp.QueryResponse {
-			queryResponse.Add(map[string]any{
+			queryResponse = append(queryResponse, map[string]any{
 				"send":      string(qr.Send),
 				"expect":    string(qr.Expect),
 				"start_tls": qr.StartTLS,
@@ -1293,7 +1327,11 @@ func makeCheck(d *schema.ResourceData) (*model.Check, error) {
 		})
 	}
 
-	settings, err := makeCheckSettings(d.Get("settings").(*schema.Set).List()[0].(map[string]any))
+	s, ok := firstSetElem(d.Get("settings"))
+	if !ok {
+		return nil, errors.New("invalid settings: at least one check setting must be defined")
+	}
+	settings, err := makeCheckSettings(s)
 	if err != nil {
 		return nil, fmt.Errorf("invalid settings: %w", err)
 	}
@@ -1575,9 +1613,7 @@ func makeCheckSettings(settings map[string]any) (sm.CheckSettings, error) {
 		}
 	}
 
-	http := settings["http"].(*schema.Set).List()
-	if len(http) > 0 {
-		h := http[0].(map[string]any)
+	if h, ok := firstSetElem(settings["http"]); ok {
 		cs.Http = &sm.HttpSettings{
 			IpVersion:                  sm.IpVersion(sm.IpVersion_value[h["ip_version"].(string)]),
 			Method:                     sm.HttpMethod(sm.HttpMethod_value[h["method"].(string)]),
@@ -1593,7 +1629,7 @@ func makeCheckSettings(settings map[string]any) (sm.CheckSettings, error) {
 			FailIfBodyMatchesRegexp:    common.SetToStringSlice(h["fail_if_body_matches_regexp"].(*schema.Set)),
 			FailIfBodyNotMatchesRegexp: common.SetToStringSlice(h["fail_if_body_not_matches_regexp"].(*schema.Set)),
 			CacheBustingQueryParamName: h["cache_busting_query_param_name"].(string),
-			SecretManagerEnabled:       h["secret_manager_enabled"].(bool),
+			SecretManagerEnabled:       h["secret_manager_enabled"].(bool), //nolint:staticcheck // Keep sending the legacy field until the Terraform attribute is removed.
 		}
 		compression, ok := h["compression"].(string)
 		if ok {
@@ -1655,14 +1691,12 @@ func makeCheckSettings(settings map[string]any) (sm.CheckSettings, error) {
 		if t["tls_config"].(*schema.Set).Len() > 0 {
 			cs.Tcp.TlsConfig = tlsConfig(t["tls_config"].(*schema.Set))
 		}
-		if t["query_response"].(*schema.Set).Len() > 0 {
-			for _, qr := range t["query_response"].(*schema.Set).List() {
-				cs.Tcp.QueryResponse = append(cs.Tcp.QueryResponse, sm.TCPQueryResponse{
-					Send:     []byte(qr.(map[string]any)["send"].(string)),
-					Expect:   []byte(qr.(map[string]any)["expect"].(string)),
-					StartTLS: qr.(map[string]any)["start_tls"].(bool),
-				})
-			}
+		for _, qr := range t["query_response"].([]any) {
+			cs.Tcp.QueryResponse = append(cs.Tcp.QueryResponse, sm.TCPQueryResponse{
+				Send:     []byte(qr.(map[string]any)["send"].(string)),
+				Expect:   []byte(qr.(map[string]any)["expect"].(string)),
+				StartTLS: qr.(map[string]any)["start_tls"].(bool),
+			})
 		}
 	}
 

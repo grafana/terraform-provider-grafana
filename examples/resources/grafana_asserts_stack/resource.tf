@@ -14,9 +14,10 @@ resource "grafana_cloud_access_policy" "asserts" {
   display_name = "Asserts Stack Policy"
 
   scopes = [
-    "stacks:read",   # For GCom API access
-    "metrics:read",  # For Mimir metrics access
-    "metrics:write", # For Mimir metrics access
+    "stacks:read",         # For GCom stack lookups
+    "asserts-graph:write", # For graph instance creation during onboarding
+    "metrics:read",        # For Mimir metrics access
+    "metrics:write",       # For Mimir metrics access
   ]
 
   realm {

@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/grafana/terraform-provider-grafana/v4/internal/resources/appplatform"
-	"github.com/grafana/terraform-provider-grafana/v4/pkg/provider"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/resources/appplatform"
+	"github.com/grafana/terraform-provider-grafana/v5/pkg/provider"
 	tfresource "github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/stretchr/testify/require"

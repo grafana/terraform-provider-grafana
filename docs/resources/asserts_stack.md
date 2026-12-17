@@ -11,7 +11,9 @@ description: |-
   datasets (e.g., when using non-standard label names), use the dataset block.
   The cloud_access_policy_token is used internally for GCom API access, Mimir metrics
   authentication, and assertion detector webhook authentication. Create a Cloud Access Policy
-  with the following scopes: stacks:read, metrics:read, metrics:write.
+  with the following scopes: stacks:read, asserts-graph:write, metrics:read, metrics:write.
+  The asserts-graph:write scope permits graph instance creation during onboarding;
+  stacks:read alone does not permit this operation.
   The grafana_token is a Grafana Service Account token used for installing dashboards
   and Grafana Managed Alerts.
 ---
@@ -31,7 +33,9 @@ datasets (e.g., when using non-standard label names), use the `dataset` block.
 
 The `cloud_access_policy_token` is used internally for GCom API access, Mimir metrics 
 authentication, and assertion detector webhook authentication. Create a Cloud Access Policy 
-with the following scopes: `stacks:read`, `metrics:read`, `metrics:write`.
+with the following scopes: `stacks:read`, `asserts-graph:write`, `metrics:read`, `metrics:write`.
+The `asserts-graph:write` scope permits graph instance creation during onboarding;
+`stacks:read` alone does not permit this operation.
 
 The `grafana_token` is a Grafana Service Account token used for installing dashboards
 and Grafana Managed Alerts.
@@ -55,9 +59,10 @@ resource "grafana_cloud_access_policy" "asserts" {
   display_name = "Asserts Stack Policy"
 
   scopes = [
-    "stacks:read",   # For GCom API access
-    "metrics:read",  # For Mimir metrics access
-    "metrics:write", # For Mimir metrics access
+    "stacks:read",         # For GCom stack lookups
+    "asserts-graph:write", # For graph instance creation during onboarding
+    "metrics:read",        # For Mimir metrics access
+    "metrics:write",       # For Mimir metrics access
   ]
 
   realm {
@@ -167,7 +172,7 @@ output "stack_version" {
 
 ### Required
 
-- `cloud_access_policy_token` (String, Sensitive) A Grafana Cloud Access Policy token with the following scopes: `stacks:read`, `metrics:read`, `metrics:write`. This token is used for GCom API access, Mimir authentication, and assertion detector webhook authentication.
+- `cloud_access_policy_token` (String, Sensitive) A Grafana Cloud Access Policy token with the following scopes: `stacks:read`, `asserts-graph:write`, `metrics:read`, `metrics:write`. This token is used for GCom API access, including graph instance creation during onboarding, Mimir authentication, and assertion detector webhook authentication.
 
 ### Optional
 

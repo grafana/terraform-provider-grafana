@@ -39,14 +39,14 @@ jobs:
       # a third arrival cancels the second. Turnstyle polls the API and waits
       # for earlier runs of the same job to finish, so no run is dropped.
       - name: Wait for earlier cloud runs
-        uses: softprops/turnstyle@3805450be63b8c80577dc253e8c17e9132036df4 # v3.3.3
+        uses: softprops/turnstyle@ec9869921df7799d5afea364f4026770f3760342 # v3.3.5
         with:
           job-to-wait-for: cloud
           poll-interval-seconds: 30
           abort-after-seconds: 2400 # 40 min safety net
         env:
           GITHUB_TOKEN: ${{ github.token }}
-      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
@@ -54,13 +54,16 @@ jobs:
           go-version-file: go.mod
       - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
       - name: Get Secrets
-        uses: grafana/shared-workflows/actions/get-vault-secrets@f619a637e489e8e7749cf4966ee2776e4178a303
+        id: get-secrets
+        uses: grafana/shared-workflows/actions/get-vault-secrets@9db747257befb42b5a69e806d2eb3f722110e0e0 # get-vault-secrets/v2.2.1
         with:
           repo_secrets: |
             GRAFANA_CLOUD_ACCESS_POLICY_TOKEN=cloud-tests:api-key
             GRAFANA_CLOUD_ORG=cloud-tests:org
       - run: make testacc-cloud-api
         env:
+          GRAFANA_CLOUD_ACCESS_POLICY_TOKEN: ${{ fromJSON(steps.get-secrets.outputs.secrets).GRAFANA_CLOUD_ACCESS_POLICY_TOKEN }}
+          GRAFANA_CLOUD_ORG: ${{ fromJSON(steps.get-secrets.outputs.secrets).GRAFANA_CLOUD_ORG }}
           TESTARGS: -run='${{ github.event.inputs.tests || '.*' }}' -parallel=2
           # Freshly-created Grafana Cloud stacks routinely return 503/504 from
           # individual stack-side microservices (teams, service-accounts) for

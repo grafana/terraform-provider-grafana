@@ -16,7 +16,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
-	"github.com/grafana/terraform-provider-grafana/v4/internal/functions"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/functions"
 )
 
 type ProviderConfig struct {
@@ -61,6 +61,9 @@ type ProviderConfig struct {
 	K6URL         types.String `tfsdk:"k6_url"`
 	K6AccessToken types.String `tfsdk:"k6_access_token"`
 
+	AdaptiveTracesAuth types.String `tfsdk:"adaptive_traces_auth"`
+	AdaptiveTracesURL  types.String `tfsdk:"adaptive_traces_url"`
+
 	UserAgent types.String `tfsdk:"-"`
 	Version   types.String `tfsdk:"-"`
 }
@@ -102,6 +105,8 @@ func (c *ProviderConfig) SetDefaults() error {
 
 	c.K6URL = envDefaultFuncString(c.K6URL, "GRAFANA_K6_URL")
 	c.K6AccessToken = envDefaultFuncString(c.K6AccessToken, "GRAFANA_K6_ACCESS_TOKEN")
+	c.AdaptiveTracesAuth = envDefaultFuncString(c.AdaptiveTracesAuth, "GRAFANA_ADAPTIVE_TRACES_AUTH")
+	c.AdaptiveTracesURL = envDefaultFuncString(c.AdaptiveTracesURL, "GRAFANA_ADAPTIVE_TRACES_URL")
 
 	if c.StoreDashboardSha256, err = envDefaultFuncBool(c.StoreDashboardSha256, "GRAFANA_STORE_DASHBOARD_SHA256", false); err != nil {
 		return fmt.Errorf("failed to parse GRAFANA_STORE_DASHBOARD_SHA256: %w", err)
@@ -176,7 +181,7 @@ func (p *frameworkProvider) Schema(_ context.Context, _ provider.SchemaRequest, 
 			},
 			"retries": schema.Int64Attribute{
 				Optional:            true,
-				MarkdownDescription: "The amount of retries to use for Grafana API and Grafana Cloud API calls. May alternatively be set via the `GRAFANA_RETRIES` environment variable.",
+				MarkdownDescription: "The amount of retries to use for Grafana API, Grafana Cloud API and OnCall API calls. May alternatively be set via the `GRAFANA_RETRIES` environment variable.",
 			},
 			"retry_status_codes": schema.SetAttribute{
 				Optional:            true,
@@ -185,7 +190,7 @@ func (p *frameworkProvider) Schema(_ context.Context, _ provider.SchemaRequest, 
 			},
 			"retry_wait": schema.Int64Attribute{
 				Optional:            true,
-				MarkdownDescription: "The amount of time in seconds to wait between retries for Grafana API and Grafana Cloud API calls. May alternatively be set via the `GRAFANA_RETRY_WAIT` environment variable.",
+				MarkdownDescription: "The amount of time in seconds to wait between retries for Grafana API, Grafana Cloud API and OnCall API calls. May alternatively be set via the `GRAFANA_RETRY_WAIT` environment variable.",
 			},
 			"org_id": schema.Int64Attribute{
 				Optional:            true,
@@ -287,6 +292,15 @@ func (p *frameworkProvider) Schema(_ context.Context, _ provider.SchemaRequest, 
 				Sensitive:           true,
 				MarkdownDescription: "The k6 Cloud API token. May alternatively be set via the `GRAFANA_K6_ACCESS_TOKEN` environment variable.",
 			},
+			"adaptive_traces_auth": schema.StringAttribute{
+				Optional:            true,
+				Sensitive:           true,
+				MarkdownDescription: "A Grafana Adaptive Traces basic auth in the `traces_user_id:token` format. May alternatively be set via the `GRAFANA_ADAPTIVE_TRACES_AUTH` environment variable.",
+			},
+			"adaptive_traces_url": schema.StringAttribute{
+				Optional:            true,
+				MarkdownDescription: "The base URL of the stack's Grafana Cloud Traces instance, which is the stack's `traces_url`. Leave out the `/tempo` that the Grafana Cloud Portal shows at the end of this URL. May alternatively be set via the `GRAFANA_ADAPTIVE_TRACES_URL` environment variable.",
+			},
 		},
 	}
 }
@@ -330,6 +344,7 @@ func (p *frameworkProvider) Resources(_ context.Context) []func() resource.Resou
 func (p *frameworkProvider) Functions(_ context.Context) []func() function.Function {
 	return []func() function.Function{
 		functions.NewK6BundleFunction,
+		functions.NewAdaptiveTracesDefaultPoliciesFunction,
 	}
 }
 

@@ -298,7 +298,7 @@ import (
     "fmt"
     "testing"
 
-    "github.com/grafana/terraform-provider-grafana/v4/internal/testutils"
+    "github.com/grafana/terraform-provider-grafana/v5/internal/testutils"
     terraformresource "github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
     "github.com/hashicorp/terraform-plugin-sdk/v2/helper/acctest"
 )
@@ -311,7 +311,7 @@ func TestAcc<Name>_basic(t *testing.T) {
     randSuffix := acctest.RandString(6)
 
     terraformresource.ParallelTest(t, terraformresource.TestCase{
-        ProtoV5ProviderFactories: testutils.ProtoV5ProviderFactories,
+        ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
         Steps: []terraformresource.TestStep{
             {
                 Config: testAcc<Name>Basic(randSuffix),

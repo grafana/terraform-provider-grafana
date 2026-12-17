@@ -11,7 +11,7 @@ import (
 
 	"github.com/grafana/k6-cloud-openapi-client-go/k6"
 
-	"github.com/grafana/terraform-provider-grafana/v4/internal/testutils"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/testutils"
 )
 
 // Private load zone cannot be created via terraform
@@ -24,7 +24,7 @@ func TestAccProjectAllowedLoadZones_basic(t *testing.T) {
 	projectName := "Terraform Project Test Allowed Load Zones " + acctest.RandString(8)
 
 	resource.ParallelTest(t, resource.TestCase{
-		ProtoV5ProviderFactories: testutils.ProtoV5ProviderFactories,
+		ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
 		CheckDestroy: resource.ComposeTestCheckFunc(
 			projectCheckExists.destroyed(&project),
 		),

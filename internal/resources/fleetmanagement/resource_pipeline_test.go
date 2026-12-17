@@ -7,9 +7,9 @@ import (
 	"testing"
 
 	"connectrpc.com/connect"
-	pipelinev1 "github.com/grafana/fleet-management-api/api/gen/proto/go/pipeline/v1"
-	"github.com/grafana/terraform-provider-grafana/v4/internal/common"
-	"github.com/grafana/terraform-provider-grafana/v4/internal/testutils"
+	pipelinev2 "github.com/grafana/fleet-management-api/api/gen/proto/go/pipeline/v2"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/common"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/testutils"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/acctest"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/terraform"
@@ -289,7 +289,7 @@ func TestAccPipelineResourceAlloy(t *testing.T) {
 	pipelineName := fmt.Sprintf("testacc_%s", acctest.RandString(8))
 
 	resource.ParallelTest(t, resource.TestCase{
-		ProtoV5ProviderFactories: testutils.ProtoV5ProviderFactories,
+		ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			// Create with only required fields
 			{
@@ -436,7 +436,7 @@ func TestAccPipelineResourceOtel(t *testing.T) {
 	pipelineName := fmt.Sprintf("testacc_%s", acctest.RandString(8))
 
 	resource.ParallelTest(t, resource.TestCase{
-		ProtoV5ProviderFactories: testutils.ProtoV5ProviderFactories,
+		ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			// Create with only required fields
 			{
@@ -707,7 +707,7 @@ func testAccPipelineResourceExists(ctx context.Context, resourceName string) res
 
 		client := testutils.Provider.Meta().(*common.Client).FleetManagementClient.PipelineServiceClient
 
-		getReq := &pipelinev1.GetPipelineRequest{
+		getReq := &pipelinev2.GetPipelineRequest{
 			Id: pipelineID,
 		}
 		_, err := client.GetPipeline(ctx, connect.NewRequest(getReq))
@@ -723,7 +723,7 @@ func testAccPipelineResourceCheckDestroy(ctx context.Context, pipelineName strin
 	return func(s *terraform.State) error {
 		client := testutils.Provider.Meta().(*common.Client).FleetManagementClient.PipelineServiceClient
 
-		getIDReq := &pipelinev1.GetPipelineIDRequest{
+		getIDReq := &pipelinev2.GetPipelineIDRequest{
 			Name: pipelineName,
 		}
 		_, err := client.GetPipelineID(ctx, connect.NewRequest(getIDReq))

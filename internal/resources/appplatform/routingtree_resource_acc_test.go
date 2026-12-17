@@ -8,8 +8,8 @@ import (
 	"github.com/grafana/authlib/claims"
 	"github.com/grafana/grafana-app-sdk/resource"
 	"github.com/grafana/grafana/apps/alerting/notifications/pkg/apis/alertingnotifications/v1beta1"
-	"github.com/grafana/terraform-provider-grafana/v4/internal/common"
-	"github.com/grafana/terraform-provider-grafana/v4/internal/testutils"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/common"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/testutils"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/acctest"
 	terraformresource "github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/terraform"
@@ -34,7 +34,7 @@ func TestAccRoutingTree(t *testing.T) {
 		// uses optimistic locking. Run sequentially (not ParallelTest) so concurrent
 		// creates don't collide on the shared config.
 		terraformresource.Test(t, terraformresource.TestCase{
-			ProtoV5ProviderFactories: testutils.ProtoV5ProviderFactories,
+			ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
 			CheckDestroy:             testAccCheckRoutingTreeDestroy,
 			Steps: []terraformresource.TestStep{
 				{
@@ -79,7 +79,7 @@ func TestAccRoutingTree(t *testing.T) {
 		// uses optimistic locking. Run sequentially (not ParallelTest) so concurrent
 		// creates don't collide on the shared config.
 		terraformresource.Test(t, terraformresource.TestCase{
-			ProtoV5ProviderFactories: testutils.ProtoV5ProviderFactories,
+			ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
 			CheckDestroy:             testAccCheckRoutingTreeDestroy,
 			Steps: []terraformresource.TestStep{
 				{

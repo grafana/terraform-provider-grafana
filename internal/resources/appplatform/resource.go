@@ -12,7 +12,7 @@ import (
 	sdkresource "github.com/grafana/grafana-app-sdk/resource"
 	apicommon "github.com/grafana/grafana/pkg/apimachinery/apis/common/v0alpha1"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
-	"github.com/grafana/terraform-provider-grafana/v4/internal/resources/appplatform/client"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/resources/appplatform/client"
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
@@ -30,7 +30,7 @@ import (
 	k8stypes "k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/wait"
 
-	"github.com/grafana/terraform-provider-grafana/v4/internal/common"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/common"
 )
 
 const (
@@ -90,6 +90,12 @@ type ResourceConfig[T sdkresource.Object] struct {
 	PlanModifier   ResourcePlanModifier
 	UpdateDecider  ResourceUpdateDecider
 	UseConfigSpec  bool
+	// RetryCreateOnConflict retries Create when the API returns a 409 Conflict. Enable it for
+	// resources stored in a document shared with other resources under optimistic locking
+	// (for example the org's Alertmanager config, which holds template groups, time
+	// intervals and routing trees): concurrent creates in one apply can lose the race even
+	// though they touch different objects. Update always retries on conflict.
+	RetryCreateOnConflict bool
 	// WaitForDeletion makes Delete block until the object is actually gone from storage
 	// (a subsequent Get returns NotFound) instead of returning as soon as the DELETE call
 	// is accepted. App Platform deletes are asynchronous: the DELETE stamps a
@@ -287,6 +293,13 @@ func (r *Resource[T, L]) ModifyPlan(ctx context.Context, req resource.ModifyPlan
 	}
 
 	r.config.PlanModifier(ctx, req, resp)
+}
+
+// wasCreatedOrImported reports whether the state comes from Create or from import. Both set
+// the ID. A tool that seeds the state from the configuration, like the Crossplane provider,
+// does not set it.
+func wasCreatedOrImported(data ResourceModel) bool {
+	return !data.ID.IsNull() && !data.ID.IsUnknown() && data.ID.ValueString() != ""
 }
 
 // Configure initializes the Resource.
@@ -523,11 +536,19 @@ func (r *Resource[T, L]) readModel(ctx context.Context, data ResourceModel, resp
 		return
 	}
 
-	// TODO: we currently don't have a use for this, but we might need it in the future,
-	// if we end up adding [sdkresource.GetOptions].
 	var opts ResourceOptions
 	if diag := ParseResourceOptionsFromModel(ctx, data, &opts); diag.HasError() {
 		resp.Diagnostics.Append(diag...)
+		return
+	}
+
+	// A state without an ID did not come from Create or from import. Tools that seed the state
+	// from the configuration, like the Crossplane provider, create a state without an ID.
+	// If Read finds an object that already exists, they never call Create, so options.overwrite
+	// has no effect. Reporting the resource as not found makes them call Create. Create finds that
+	// the resource exists, and adopts it with overwriteExisting.
+	if opts.Overwrite && !wasCreatedOrImported(data) {
+		resp.State.RemoveResource(ctx)
 		return
 	}
 
@@ -644,7 +665,18 @@ func (r *Resource[T, L]) createModel(
 		return
 	}
 
-	res, err := cli.Create(ctx, obj, sdkresource.CreateOptions{})
+	var res T
+	create := func() error {
+		var cerr error
+		res, cerr = cli.Create(ctx, obj, sdkresource.CreateOptions{})
+		return cerr
+	}
+	var err error
+	if r.config.RetryCreateOnConflict {
+		err = client.RetryOnConflict(ctx, client.ConflictBackoff, create)
+	} else {
+		err = create()
+	}
 	if err != nil && opts.Overwrite && apierrors.IsAlreadyExists(err) {
 		res, err = r.overwriteExisting(ctx, cli, obj)
 	}
@@ -1184,6 +1216,13 @@ func GetModelFromMetadata(
 		// Its value only changes when the user toggles that attribute, so surfacing
 		// it again here would be redundant diff noise.
 		if k == "grafana.com/provenance" {
+			continue
+		}
+		// grafana.app/updatedBy and grafana.app/updatedTimestamp are rewritten by
+		// the server on every write, so the value after an apply can never match
+		// the plan. Keeping them makes every update fail with "inconsistent result
+		// after apply" when users ignore_changes individual annotation keys.
+		if k == "grafana.app/updatedBy" || k == "grafana.app/updatedTimestamp" {
 			continue
 		}
 		annotations[k] = v

@@ -12,8 +12,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/grafana/grafana-com-public-clients/go/gcom"
-	"github.com/grafana/terraform-provider-grafana/v4/internal/common"
-	"github.com/grafana/terraform-provider-grafana/v4/internal/common/frontendo11yapi"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/common"
+	"github.com/grafana/terraform-provider-grafana/v5/internal/common/frontendo11yapi"
 )
 
 type datasourceFrontendO11yApp struct {
@@ -80,6 +80,10 @@ func (r *datasourceFrontendO11yApp) Schema(ctx context.Context, req datasource.S
 			"settings": schema.MapAttribute{
 				Description: "The settings of the Frontend Observability App.",
 				ElementType: types.StringType,
+				Computed:    true,
+			},
+			"datasource": schema.StringAttribute{
+				Description: "The backend the Frontend Observability App's telemetry is queried from (`loki` or `pinot`).",
 				Computed:    true,
 			},
 		},
