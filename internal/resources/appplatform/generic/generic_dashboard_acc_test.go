@@ -403,27 +403,12 @@ func TestAccGenericResource_dashboardVersionChangeDoesNotRequireReplace(t *testi
 
 	suffix := strings.ToLower(acctest.RandStringFromCharSet(8, acctest.CharSetAlphaNum))
 	uid := "generic-version-change-" + suffix
+	title := "Generic Version Change Dashboard " + suffix
 
-	makeConfig := func(version, title string) string {
-		return fmt.Sprintf(`
-%s
-
-resource "grafana_folder" "home" {
-  title = "Generic Version Change Folder %s"
-  uid   = "generic-version-home-%s"
-}
-
-resource "grafana_apps_generic_resource" "test" {
-  manifest = {
-    apiVersion = "dashboard.grafana.app/%s"
-    kind       = "Dashboard"
-    metadata = {
-      name = %q
-      annotations = {
-        "grafana.app/folder" = grafana_folder.home.uid
-      }
-    }
-    spec = {
+	// Each apiVersion gets a spec in its own schema. Grafana rejects a v2 spec
+	// (one with elements or layout) sent through the v0 or v1 API, on create and
+	// on update (grafana/grafana#140182).
+	specV2 := fmt.Sprintf(`{
       title       = %q
       cursorSync  = "Off"
       elements    = {}
@@ -442,14 +427,40 @@ resource "grafana_apps_generic_resource" "test" {
         hideTimepicker         = false
         fiscalYearStartMonth   = 0
       }
+    }`, title)
+	specV1 := fmt.Sprintf(`{
+      title         = %q
+      schemaVersion = 41
+      panels        = []
+    }`, title)
+
+	makeConfig := func(version, spec string) string {
+		return fmt.Sprintf(`
+%s
+
+resource "grafana_folder" "home" {
+  title = "Generic Version Change Folder %s"
+  uid   = "generic-version-home-%s"
+}
+
+resource "grafana_apps_generic_resource" "test" {
+  manifest = {
+    apiVersion = "dashboard.grafana.app/%s"
+    kind       = "Dashboard"
+    metadata = {
+      name = %q
+      annotations = {
+        "grafana.app/folder" = grafana_folder.home.uid
+      }
     }
+    spec = %s
   }
 }
-`, genericProviderConfig(t), suffix, suffix, version, uid, title)
+`, genericProviderConfig(t), suffix, suffix, version, uid, spec)
 	}
 
-	configV2 := makeConfig("v2", "Generic Version Change Dashboard "+suffix)
-	configV1 := makeConfig("v1", "Generic Version Change Dashboard "+suffix)
+	configV2 := makeConfig("v2", specV2)
+	configV1 := makeConfig("v1", specV1)
 
 	var originalID string
 
