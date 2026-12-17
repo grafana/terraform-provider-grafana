@@ -17,7 +17,8 @@ description: |-
 ## Migrating from `grafana_folder`
 
 `grafana_folder` uses Grafana's legacy folder API. This resource manages folders through the App
-Platform API instead.
+Platform API and can also set a team as the folder's owner inline. If you only need to attach a
+team to a folder you keep managing with `grafana_folder`, use `grafana_folder_owner` instead.
 
 There is no in-place upgrade: the two are different resource types backed by
 different APIs. But both are keyed on the folder UID, so a folder can be handed
@@ -34,6 +35,7 @@ over without being recreated.
 | `prevent_destroy_if_not_empty` | no equivalent — use `lifecycle { prevent_destroy = true }` |
 | `org_id` | `metadata.org_id` — see [Organizations](#organizations) below |
 | — | `spec.description` (new) |
+| — | `metadata.owner_references` (new — team folders) |
 
 ### Handing a folder over
 
