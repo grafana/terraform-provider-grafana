@@ -25,6 +25,9 @@ func TestAccFolderV1_basic(t *testing.T) {
 					terraformresource.TestCheckResourceAttrSet(folderV1ResourceName, "id"),
 					terraformresource.TestCheckResourceAttr(folderV1ResourceName, "spec.title", "Test Folder"),
 					terraformresource.TestCheckResourceAttr(folderV1ResourceName, "spec.description", "Managed by Terraform"),
+					// A folder with no team owner must report none, so that a configuration
+					// declaring no owner_references blocks matches.
+					terraformresource.TestCheckResourceAttr(folderV1ResourceName, "metadata.owner_references.#", "0"),
 				),
 			},
 			{
@@ -113,6 +116,66 @@ resource "grafana_apps_folder_folder_v1" "child" {
 `, randSuffix)
 }
 
+// TestAccFolderV1_teamOwner covers the team folders feature: attaching, keeping and removing an
+// owner reference pointing at a team.
+func TestAccFolderV1_teamOwner(t *testing.T) {
+	testutils.CheckOSSTestsEnabled(t, ">=13.0.0")
+
+	randSuffix := acctest.RandString(6)
+
+	terraformresource.ParallelTest(t, terraformresource.TestCase{
+		ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
+		Steps: []terraformresource.TestStep{
+			{
+				Config: testAccFolderV1TeamOwner(randSuffix),
+				Check: terraformresource.ComposeTestCheckFunc(
+					terraformresource.TestCheckResourceAttr(folderV1ResourceName, "metadata.owner_references.#", "1"),
+					terraformresource.TestCheckResourceAttr(folderV1ResourceName, "metadata.owner_references.0.api_version", "iam.grafana.app/v0alpha1"),
+					terraformresource.TestCheckResourceAttr(folderV1ResourceName, "metadata.owner_references.0.kind", "Team"),
+					terraformresource.TestCheckResourceAttrPair(
+						folderV1ResourceName, "metadata.owner_references.0.name",
+						"grafana_team.test", "team_uid",
+					),
+					// The Kubernetes uid is derived from the name rather than exposed, so there
+					// is no uid attribute to assert on.
+					terraformresource.TestCheckNoResourceAttr(
+						folderV1ResourceName, "metadata.owner_references.0.uid",
+					),
+				),
+			},
+			{
+				// Ownership must be stable across applies, not re-written every time.
+				Config:   testAccFolderV1TeamOwner(randSuffix),
+				PlanOnly: true,
+			},
+			{
+				ResourceName:      folderV1ResourceName,
+				ImportState:       true,
+				ImportStateVerify: true,
+				ImportStateVerifyIgnore: []string{
+					"options.%",
+					"options.overwrite",
+					"options.allow_ui_updates",
+				},
+				ImportStateIdFunc: importStateIDFunc(folderV1ResourceName),
+			},
+			{
+				// Removing the block must clear the owner reference server-side. Update builds a
+				// fresh object from the model, so this exercises that the empty list reaches the
+				// API rather than leaving the previous owner in place.
+				Config: testAccFolderV1TeamOwnerRemoved(randSuffix),
+				Check: terraformresource.ComposeTestCheckFunc(
+					terraformresource.TestCheckResourceAttr(folderV1ResourceName, "metadata.owner_references.#", "0"),
+				),
+			},
+			{
+				Config:   testAccFolderV1TeamOwnerRemoved(randSuffix),
+				PlanOnly: true,
+			},
+		},
+	})
+}
+
 // TestAccFolderV1_parallelCreate creates many folders in a single apply, some of them nested under
 // a shared parent. Terraform applies independent resources concurrently, so this exercises
 // concurrent creates against the folder API, which the legacy grafana_folder resource guards with a
@@ -168,4 +231,46 @@ resource "grafana_apps_folder_folder_v1" "child" {
   }
 }
 `, randSuffix, n)
+}
+
+func testAccFolderV1TeamOwner(randSuffix string) string {
+	return fmt.Sprintf(`
+resource "grafana_team" "test" {
+  name = "test-team-%[1]s"
+}
+
+resource "grafana_apps_folder_folder_v1" "test" {
+  metadata {
+    uid = "test-team-folder-%[1]s"
+
+    owner_references {
+      api_version = "iam.grafana.app/v0alpha1"
+      kind        = "Team"
+      name        = grafana_team.test.team_uid
+    }
+  }
+
+  spec {
+    title = "Test Team Folder"
+  }
+}
+`, randSuffix)
+}
+
+func testAccFolderV1TeamOwnerRemoved(randSuffix string) string {
+	return fmt.Sprintf(`
+resource "grafana_team" "test" {
+  name = "test-team-%[1]s"
+}
+
+resource "grafana_apps_folder_folder_v1" "test" {
+  metadata {
+    uid = "test-team-folder-%[1]s"
+  }
+
+  spec {
+    title = "Test Team Folder"
+  }
+}
+`, randSuffix)
 }

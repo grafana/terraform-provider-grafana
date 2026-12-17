@@ -26,9 +26,9 @@ func resourceFolder() *common.Resource {
 	schema := &schema.Resource{
 
 		Description: `
-This resource uses Grafana's legacy folder API. To manage folders through the App Platform API, use ` + "`grafana_apps_folder_folder_v1`" + ` instead.
+This resource uses Grafana's legacy folder API. To manage folders through the App Platform API, including assigning a team as the folder's owner ("team folders") on the folder resource itself, use ` + "`grafana_apps_folder_folder_v1`" + ` instead.
 
-To set the owning team without changing folder permissions, use the [grafana_folder_owner resource](https://registry.terraform.io/providers/grafana/grafana/latest/docs/resources/folder_owner).
+To set the owning team on a folder managed by this resource, without changing folder permissions, use the [grafana_folder_owner resource](https://registry.terraform.io/providers/grafana/grafana/latest/docs/resources/folder_owner).
 
 * [Official documentation](https://grafana.com/docs/grafana/latest/dashboards/manage-dashboards/)
 * [HTTP API](https://grafana.com/docs/grafana/latest/developer-resources/api-reference/http-api/folder/)
