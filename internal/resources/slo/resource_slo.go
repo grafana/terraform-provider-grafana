@@ -108,7 +108,7 @@ func notificationSettingsBlock(burn string) schema.ListNestedBlock {
 			Attributes: map[string]schema.Attribute{
 				"contact_point": schema.StringAttribute{
 					Optional:    true,
-					Description: "Name of the contact point to send notifications to. Conflicts with `policy`.",
+					Description: "Name of the contact point to send notifications to. Only one of `contact_point` and `policy` can be set.",
 					Validators: []validator.String{
 						nonEmptyStringValidator{
 							fieldName: "contact_point",
@@ -119,7 +119,7 @@ func notificationSettingsBlock(burn string) schema.ListNestedBlock {
 				},
 				"policy": schema.StringAttribute{
 					Optional:    true,
-					Description: "Name of the notification policy to route notifications through. Conflicts with `contact_point`.",
+					Description: "Name of the notification policy to route notifications through. Only one of `contact_point` and `policy` can be set.",
 					Validators: []validator.String{
 						nonEmptyStringValidator{
 							fieldName: "policy",

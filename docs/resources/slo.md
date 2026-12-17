@@ -407,8 +407,8 @@ Required:
 
 Optional:
 
-- `contact_point` (String) Name of the contact point to send notifications to. Conflicts with `policy`.
-- `policy` (String) Name of the notification policy to route notifications through. Conflicts with `contact_point`.
+- `contact_point` (String) Name of the contact point to send notifications to. Only one of `contact_point` and `policy` can be set.
+- `policy` (String) Name of the notification policy to route notifications through. Only one of `contact_point` and `policy` can be set.
 
 
 
@@ -462,8 +462,8 @@ Required:
 
 Optional:
 
-- `contact_point` (String) Name of the contact point to send notifications to. Conflicts with `policy`.
-- `policy` (String) Name of the notification policy to route notifications through. Conflicts with `contact_point`.
+- `contact_point` (String) Name of the contact point to send notifications to. Only one of `contact_point` and `policy` can be set.
+- `policy` (String) Name of the notification policy to route notifications through. Only one of `contact_point` and `policy` can be set.
 
 
 
