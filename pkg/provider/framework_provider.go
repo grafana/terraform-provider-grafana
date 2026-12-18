@@ -35,6 +35,8 @@ type ProviderConfig struct {
 	CACert             types.String `tfsdk:"ca_cert"`
 	InsecureSkipVerify types.Bool   `tfsdk:"insecure_skip_verify"`
 
+	AuthProxySession types.Bool `tfsdk:"auth_proxy_session"`
+
 	StoreDashboardSha256 types.Bool `tfsdk:"store_dashboard_sha256"`
 
 	CloudAccessPolicyToken types.String `tfsdk:"cloud_access_policy_token"`
@@ -119,6 +121,9 @@ func (c *ProviderConfig) SetDefaults() error {
 	}
 	if c.InsecureSkipVerify, err = envDefaultFuncBool(c.InsecureSkipVerify, "GRAFANA_INSECURE_SKIP_VERIFY", false); err != nil {
 		return fmt.Errorf("failed to parse GRAFANA_INSECURE_SKIP_VERIFY: %w", err)
+	}
+	if c.AuthProxySession, err = envDefaultFuncBool(c.AuthProxySession, "GRAFANA_AUTH_PROXY_SESSION", false); err != nil {
+		return fmt.Errorf("failed to parse GRAFANA_AUTH_PROXY_SESSION: %w", err)
 	}
 
 	if envValue := os.Getenv("GRAFANA_HTTP_HEADERS"); c.HTTPHeaders.IsNull() && envValue != "" {
@@ -215,6 +220,10 @@ func (p *frameworkProvider) Schema(_ context.Context, _ provider.SchemaRequest, 
 			"insecure_skip_verify": schema.BoolAttribute{
 				Optional:            true,
 				MarkdownDescription: "Skip TLS certificate verification. May alternatively be set via the `GRAFANA_INSECURE_SKIP_VERIFY` environment variable.",
+			},
+			"auth_proxy_session": schema.BoolAttribute{
+				Optional:            true,
+				MarkdownDescription: "Set to `true` when Grafana sits behind an authenticating proxy that keeps a session in cookies, for example one that checks the client certificate and redirects through an identity provider. The provider then keeps the proxy's cookies and sends `GET /api/user` when it is configured, so the session exists before any resource is changed. May alternatively be set via the `GRAFANA_AUTH_PROXY_SESSION` environment variable.",
 			},
 			"store_dashboard_sha256": schema.BoolAttribute{
 				Optional:            true,
