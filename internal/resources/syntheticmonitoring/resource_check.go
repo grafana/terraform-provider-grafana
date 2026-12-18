@@ -966,6 +966,9 @@ func resourceCheckRead(ctx context.Context, d *schema.ResourceData, c *smapi.Cli
 				},
 			},
 		})
+	} else {
+		// Leaving this computed list unset causes a channels.# diff on every refresh.
+		d.Set("channels", []map[string]any{})
 	}
 	d.Set("probes", chk.Probes)
 
