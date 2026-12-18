@@ -34,23 +34,14 @@ jobs:
 
   cloudinstance:
     runs-on: ubuntu-latest
+    # All branches share the same stack and OnCall rate limit.
+    concurrency:
+      group: acceptance-cloudinstance
+      queue: max
     permissions:
       contents: read
       id-token: write
-      actions: read
     steps:
-      # Use turnstyle instead of the native `concurrency` group to get a true
-      # FIFO queue. Native concurrency only keeps one pending job per group;
-      # a third arrival cancels the second. Turnstyle polls the API and waits
-      # for earlier runs of the same job to finish, so no run is dropped.
-      - name: Wait for earlier cloudinstance runs
-        uses: softprops/turnstyle@ec9869921df7799d5afea364f4026770f3760342 # v3.3.5
-        with:
-          job-to-wait-for: cloudinstance
-          poll-interval-seconds: 30
-          abort-after-seconds: 2400 # 40 min safety net
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
