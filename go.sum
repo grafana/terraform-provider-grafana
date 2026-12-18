@@ -253,8 +253,8 @@ github.com/grafana/incident-go v0.0.0-20261110113748-8af6ee598dbf h1:ZcyOF5xFS5D
 github.com/grafana/incident-go v0.0.0-20261110113748-8af6ee598dbf/go.mod h1:3QDfdZOWKRxNhMJFL+0C/+12+jLNHDlt0VKNr/i9Daw=
 github.com/grafana/k6-cloud-openapi-client-go v0.0.3-0.20260625132134-c48eae4f9a18 h1:ZRUtDAU/2ozxTApsNPbXRGDig4VwVydhEntdNTz5olY=
 github.com/grafana/k6-cloud-openapi-client-go v0.0.3-0.20260625132134-c48eae4f9a18/go.mod h1:RhZGBq6e90zSi0EME83c6S1qkOzD8pP0MNETqieWX0k=
-github.com/grafana/machine-learning-go-client v0.8.2 h1:TvU4e+Kgg4GhwBNYTMjBUNq4tbhcxe0L8w1eo/UfV2M=
-github.com/grafana/machine-learning-go-client v0.8.2/go.mod h1:GQKDn10CZqG11l1Qtc6BZ5V6e54fSv5Vi8wskWn3BWs=
+github.com/grafana/machine-learning-go-client v0.12.0 h1:8sAviMAIQCi5N51+x2zq3cCqbpefjiH/F5AxH7jWyqI=
+github.com/grafana/machine-learning-go-client v0.12.0/go.mod h1:EtIvHsRnvAK6mPXQ+C5pYT91uFeH01VRlGMQvIHRN1c=
 github.com/grafana/otel-profiling-go v0.7.0 h1:Q6CBLSgAnYmNQNNrj4ipG0S/K/K8iazA9E4kYRzZf0I=
 github.com/grafana/otel-profiling-go v0.7.0/go.mod h1:Gt7LHg3HEfBoU8ZVArhqYaiA65EjcBe3nd3+arX6eMY=
 github.com/grafana/pyroscope-go/godeltaprof v0.1.12 h1:X6OemT2WcLtxdmNukEQuIp0c+efWVI/tBTd0oeWeDHI=
