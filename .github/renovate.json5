@@ -1,10 +1,76 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  // Filter releases below the inherited minimum age before branch pushes trigger cloud tests.
+  "internalChecksFilter": "strict",
   "packageRules": [
     {
       "description": "Go module updates affect the compiled binary, use fix(deps) to trigger a patch release",
       "matchManagers": ["gomod"],
       "semanticCommitType": "fix"
+    },
+    {
+      "groupName": "Terraform plugin runtime",
+      "matchManagers": ["gomod"],
+      "matchPackageNames": [
+        "github.com/hashicorp/terraform-plugin-framework",
+        "github.com/hashicorp/terraform-plugin-framework-jsontypes",
+        "github.com/hashicorp/terraform-plugin-framework-validators",
+        "github.com/hashicorp/terraform-plugin-go",
+        "github.com/hashicorp/terraform-plugin-log",
+        "github.com/hashicorp/terraform-plugin-mux",
+        "github.com/hashicorp/terraform-plugin-sdk/v2"
+      ],
+      "matchUpdateTypes": ["minor", "patch"]
+    },
+    {
+      "groupName": "Grafana authlib",
+      "matchManagers": ["gomod"],
+      "matchPackageNames": ["github.com/grafana/authlib", "github.com/grafana/authlib/**"],
+      "matchUpdateTypes": ["minor", "patch", "digest"]
+    },
+    {
+      "groupName": "Go extended libraries",
+      "matchManagers": ["gomod"],
+      "matchPackageNames": ["golang.org/x/**"],
+      "matchUpdateTypes": ["minor", "patch", "digest"]
+    },
+    {
+      "groupName": "CI setup actions",
+      "matchManagers": ["github-actions"],
+      "matchDepNames": ["actions/checkout", "actions/setup-go", "hashicorp/setup-terraform"],
+      "separateMajorMinor": true
+    },
+    {
+      "groupName": "CI utility actions",
+      "groupSlug": "ci-utility-actions",
+      "matchManagers": ["github-actions"],
+      "matchDepNames": ["actions/upload-artifact", "jlumbroso/free-disk-space", "nick-fields/retry"],
+      "separateMajorMinor": true
+    },
+    {
+      "groupName": "release actions",
+      "matchManagers": ["github-actions"],
+      "matchDepNames": ["crazy-max/ghaction-import-gpg", "goreleaser/goreleaser-action"],
+      "separateMajorMinor": true
+    },
+    {
+      "groupName": "PR comment actions",
+      "matchManagers": ["github-actions"],
+      "matchDepNames": ["marocchino/sticky-pull-request-comment", "mshick/add-pr-comment"],
+      "separateMajorMinor": true
+    },
+    {
+      "groupName": "PR automation actions",
+      "matchManagers": ["github-actions"],
+      "matchDepNames": ["peter-evans/create-pull-request"],
+      "separateMajorMinor": true
+    },
+    {
+      "groupName": "PR automation actions",
+      "matchManagers": ["github-actions"],
+      "matchDepNames": ["grafana/shared-workflows"],
+      "matchCurrentValue": "/^create-github-app-token\\//",
+      "separateMajorMinor": true
     }
   ]
 }
