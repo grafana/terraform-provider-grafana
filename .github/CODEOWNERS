@@ -23,13 +23,13 @@
 /internal/common/connectionsapi/**         @grafana/growth-engineering
 /internal/common/fleetmanagementapi/**     @grafana/fleet-management-backend
 /internal/common/frontendo11yapi/**        @grafana/frontend-o11y
-/internal/common/k6providerapi/**          @grafana/k6-backend
+/internal/common/k6providerapi/**          @grafana/k6-cloud-maintainers
 
 # k6bundle function
-/internal/functions/**                     @grafana/k6-backend
-/examples/functions/k6bundle/**            @grafana/k6-backend
-/docs/functions/k6bundle.md               @grafana/k6-backend
-/templates/functions/k6bundle.md.tmpl    @grafana/k6-backend
+/internal/functions/**                     @grafana/k6-cloud-maintainers
+/examples/functions/k6bundle/**            @grafana/k6-cloud-maintainers
+/docs/functions/k6bundle.md               @grafana/k6-cloud-maintainers
+/templates/functions/k6bundle.md.tmpl    @grafana/k6-cloud-maintainers
 
 # adaptive_traces_default_policies function (the last matching rule wins, so these override /internal/functions/** above)
 /internal/functions/adaptive_traces_default_policies*.go  @grafana/adaptive-telemetry
@@ -118,7 +118,7 @@
 /internal/resources/cloud/resource_cloud_stack_service_account*                  @grafana/identity-squad
 /internal/resources/cloud/resource_cloud_stack_service_account_rotating_token*   @grafana/identity-squad
 /internal/resources/cloud/resource_cloud_stack_service_account_token*            @grafana/identity-squad
-/internal/resources/cloud/resource_k6_installation*                              @grafana/k6-backend
+/internal/resources/cloud/resource_k6_installation*                              @grafana/k6-cloud-maintainers
 /internal/resources/cloud/resource_private_data_source_connect_network*          @grafana/grafana-datasources-core-services
 /internal/resources/cloud/resource_private_data_source_connect_network_token*    @grafana/grafana-datasources-core-services
 /internal/resources/cloud/resource_synthetic_monitoring_installation*            @grafana/synthetic-monitoring-dev
@@ -198,7 +198,7 @@
 /internal/resources/incident/**                                                  @grafana/grafana-irm-backend
 
 # internal/resources/k6
-/internal/resources/k6/**                                                        @grafana/k6-backend
+/internal/resources/k6/**                                                        @grafana/k6-cloud-maintainers
 
 # internal/resources/machinelearning
 /internal/resources/machinelearning/**                                           @grafana/machine-learning
@@ -229,14 +229,14 @@
 /examples/data-sources/grafana_folder/*                                          @grafana/grafana-search-and-storage
 /examples/data-sources/grafana_folders/*                                         @grafana/grafana-search-and-storage
 /examples/data-sources/grafana_frontend_o11y_app/*                               @grafana/frontend-o11y
-/examples/data-sources/grafana_k6_load_test/*                                    @grafana/k6-backend
-/examples/data-sources/grafana_k6_load_tests/*                                   @grafana/k6-backend
-/examples/data-sources/grafana_k6_project/*                                      @grafana/k6-backend
-/examples/data-sources/grafana_k6_project_allowed_load_zones/*                   @grafana/k6-backend
-/examples/data-sources/grafana_k6_project_limits/*                               @grafana/k6-backend
-/examples/data-sources/grafana_k6_projects/*                                     @grafana/k6-backend
-/examples/data-sources/grafana_k6_schedule/*                                     @grafana/k6-backend
-/examples/data-sources/grafana_k6_schedules/*                                    @grafana/k6-backend
+/examples/data-sources/grafana_k6_load_test/*                                    @grafana/k6-cloud-maintainers
+/examples/data-sources/grafana_k6_load_tests/*                                   @grafana/k6-cloud-maintainers
+/examples/data-sources/grafana_k6_project/*                                      @grafana/k6-cloud-maintainers
+/examples/data-sources/grafana_k6_project_allowed_load_zones/*                   @grafana/k6-cloud-maintainers
+/examples/data-sources/grafana_k6_project_limits/*                               @grafana/k6-cloud-maintainers
+/examples/data-sources/grafana_k6_projects/*                                     @grafana/k6-cloud-maintainers
+/examples/data-sources/grafana_k6_schedule/*                                     @grafana/k6-cloud-maintainers
+/examples/data-sources/grafana_k6_schedules/*                                    @grafana/k6-cloud-maintainers
 /examples/data-sources/grafana_library_panel/*                                   @grafana/dataviz-squad
 /examples/data-sources/grafana_library_panels/*                                  @grafana/dataviz-squad
 /examples/data-sources/grafana_oncall_escalation_chain/*                         @grafana/grafana-irm-backend
@@ -349,12 +349,12 @@
 /examples/resources/grafana_incident_custom_field/*                              @grafana/grafana-irm-backend
 /examples/resources/grafana_incident_role/*                                      @grafana/grafana-irm-backend
 /examples/resources/grafana_incident_severity/*                                  @grafana/grafana-irm-backend
-/examples/resources/grafana_k6_installation/*                                    @grafana/k6-backend
-/examples/resources/grafana_k6_load_test/*                                       @grafana/k6-backend
-/examples/resources/grafana_k6_project/*                                         @grafana/k6-backend
-/examples/resources/grafana_k6_project_allowed_load_zones/*                      @grafana/k6-backend
-/examples/resources/grafana_k6_project_limits/*                                  @grafana/k6-backend
-/examples/resources/grafana_k6_schedule/*                                        @grafana/k6-backend
+/examples/resources/grafana_k6_installation/*                                    @grafana/k6-cloud-maintainers
+/examples/resources/grafana_k6_load_test/*                                       @grafana/k6-cloud-maintainers
+/examples/resources/grafana_k6_project/*                                         @grafana/k6-cloud-maintainers
+/examples/resources/grafana_k6_project_allowed_load_zones/*                      @grafana/k6-cloud-maintainers
+/examples/resources/grafana_k6_project_limits/*                                  @grafana/k6-cloud-maintainers
+/examples/resources/grafana_k6_schedule/*                                        @grafana/k6-cloud-maintainers
 /examples/resources/grafana_library_panel/*                                      @grafana/dataviz-squad
 /examples/resources/grafana_machine_learning_alert/*                             @grafana/machine-learning
 /examples/resources/grafana_machine_learning_holiday/*                           @grafana/machine-learning
@@ -416,14 +416,14 @@
 /docs/data-sources/folder.md                                                     @grafana/grafana-search-and-storage
 /docs/data-sources/folders.md                                                    @grafana/grafana-search-and-storage
 /docs/data-sources/frontend_o11y_app.md                                          @grafana/frontend-o11y
-/docs/data-sources/k6_load_test.md                                               @grafana/k6-backend
-/docs/data-sources/k6_load_tests.md                                              @grafana/k6-backend
-/docs/data-sources/k6_project.md                                                 @grafana/k6-backend
-/docs/data-sources/k6_project_allowed_load_zones.md                              @grafana/k6-backend
-/docs/data-sources/k6_project_limits.md                                          @grafana/k6-backend
-/docs/data-sources/k6_projects.md                                                @grafana/k6-backend
-/docs/data-sources/k6_schedule.md                                                @grafana/k6-backend
-/docs/data-sources/k6_schedules.md                                               @grafana/k6-backend
+/docs/data-sources/k6_load_test.md                                               @grafana/k6-cloud-maintainers
+/docs/data-sources/k6_load_tests.md                                              @grafana/k6-cloud-maintainers
+/docs/data-sources/k6_project.md                                                 @grafana/k6-cloud-maintainers
+/docs/data-sources/k6_project_allowed_load_zones.md                              @grafana/k6-cloud-maintainers
+/docs/data-sources/k6_project_limits.md                                          @grafana/k6-cloud-maintainers
+/docs/data-sources/k6_projects.md                                                @grafana/k6-cloud-maintainers
+/docs/data-sources/k6_schedule.md                                                @grafana/k6-cloud-maintainers
+/docs/data-sources/k6_schedules.md                                               @grafana/k6-cloud-maintainers
 /docs/data-sources/library_panel.md                                              @grafana/dataviz-squad
 /docs/data-sources/library_panels.md                                             @grafana/dataviz-squad
 /docs/data-sources/oncall_escalation_chain.md                                    @grafana/grafana-irm-backend
@@ -540,12 +540,12 @@
 /docs/resources/incident_custom_field.md                                         @grafana/grafana-irm-backend
 /docs/resources/incident_role.md                                                 @grafana/grafana-irm-backend
 /docs/resources/incident_severity.md                                             @grafana/grafana-irm-backend
-/docs/resources/k6_installation.md                                               @grafana/k6-backend
-/docs/resources/k6_load_test.md                                                  @grafana/k6-backend
-/docs/resources/k6_project.md                                                    @grafana/k6-backend
-/docs/resources/k6_project_allowed_load_zones.md                                 @grafana/k6-backend
-/docs/resources/k6_project_limits.md                                             @grafana/k6-backend
-/docs/resources/k6_schedule.md                                                   @grafana/k6-backend
+/docs/resources/k6_installation.md                                               @grafana/k6-cloud-maintainers
+/docs/resources/k6_load_test.md                                                  @grafana/k6-cloud-maintainers
+/docs/resources/k6_project.md                                                    @grafana/k6-cloud-maintainers
+/docs/resources/k6_project_allowed_load_zones.md                                 @grafana/k6-cloud-maintainers
+/docs/resources/k6_project_limits.md                                             @grafana/k6-cloud-maintainers
+/docs/resources/k6_schedule.md                                                   @grafana/k6-cloud-maintainers
 /docs/resources/library_panel.md                                                 @grafana/dataviz-squad
 /docs/resources/machine_learning_alert.md                                        @grafana/machine-learning
 /docs/resources/machine_learning_holiday.md                                      @grafana/machine-learning
