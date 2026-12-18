@@ -2,6 +2,7 @@ package cloudprovider
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -332,6 +333,10 @@ func (r resourceAWSCloudWatchScrapeJob) Read(ctx context.Context, req resource.R
 		data.Name.ValueString(),
 	)
 	if err != nil {
+		if errors.Is(err, cloudproviderapi.ErrNotFound) {
+			resp.State.RemoveResource(ctx)
+			return
+		}
 		resp.Diagnostics.AddError("Failed to get AWS CloudWatch scrape job", err.Error())
 		return
 	}
