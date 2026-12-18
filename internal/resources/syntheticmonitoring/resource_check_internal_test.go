@@ -99,7 +99,6 @@ func secretManagerCheckState(t *testing.T, r *schema.Resource, enabled bool) *te
 
 	attrs := w.Map()
 	attrs["id"] = "1234"
-	attrs["channels.#"] = "0"
 	return &terraform.InstanceState{ID: "1234", Attributes: attrs}
 }
 
@@ -162,11 +161,6 @@ func TestUnitCheck_secretManagerEnabledRefresh(t *testing.T) {
 			}
 			if got := secretManagerEnabledFromState(d); got != tc.state {
 				t.Fatalf("Read wrote secret_manager_enabled = %t, want %t", got, tc.state)
-			}
-			// Read leaves channels unset on import, so the plan always shows it
-			// as computed.
-			if tc.imported {
-				return
 			}
 
 			cfg := terraform.NewResourceConfigRaw(secretManagerCheckRaw(map[string]any{"secret_manager_enabled": tc.state}))
