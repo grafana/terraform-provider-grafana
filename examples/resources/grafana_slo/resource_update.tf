@@ -1,3 +1,11 @@
+resource "grafana_contact_point" "oncall" {
+  name = "Terraform Testing - On-call"
+
+  email {
+    addresses = ["oncall@example.com"]
+  }
+}
+
 resource "grafana_folder" "folder" {
   title = "Terraform Testing"
 }
@@ -32,6 +40,9 @@ resource "grafana_slo" "test" {
       annotation {
         key   = "description"
         value = "Error budget is burning too fast"
+      }
+      notification_settings {
+        contact_point = grafana_contact_point.oncall.name
       }
     }
     slowburn {
