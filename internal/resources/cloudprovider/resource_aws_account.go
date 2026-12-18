@@ -2,6 +2,7 @@ package cloudprovider
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -206,6 +207,10 @@ func (r resourceAWSAccount) Read(ctx context.Context, req resource.ReadRequest, 
 		data.ResourceID.ValueString(),
 	)
 	if err != nil {
+		if errors.Is(err, cloudproviderapi.ErrNotFound) {
+			resp.State.RemoveResource(ctx)
+			return
+		}
 		resp.Diagnostics.AddError("Failed to get AWS Account", err.Error())
 		return
 	}
