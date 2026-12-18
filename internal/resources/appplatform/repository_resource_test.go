@@ -104,8 +104,10 @@ func TestParseRepositorySpecIncludesNewSections(t *testing.T) {
 			"signer_name":                      types.StringValue("Grafana Bot"),
 			"signer_email":                     types.StringValue("bot@example.com"),
 			"signing_method":                   types.StringValue(string(provisioningv0alpha1.GPGSigningMethod)),
+			"signing_key_secure_name":          types.StringNull(),
 			"smime_certificate":                types.StringNull(),
 		}),
+		"token_secure_name": types.StringNull(),
 	})
 
 	dst := &ProvisioningRepository{}
@@ -253,9 +255,10 @@ func TestParseRepositorySpecIncludesWebhookBaseURL(t *testing.T) {
 		"webhook": types.ObjectValueMust(repositoryWebhookType.AttrTypes, map[string]attr.Value{
 			"base_url": types.StringValue("https://hooks.example.com"),
 		}),
-		"branch":       types.ObjectNull(repositoryBranchType.AttrTypes),
-		"pull_request": types.ObjectNull(repositoryPullRequestType.AttrTypes),
-		"commit":       types.ObjectNull(repositoryCommitType.AttrTypes),
+		"branch":            types.ObjectNull(repositoryBranchType.AttrTypes),
+		"pull_request":      types.ObjectNull(repositoryPullRequestType.AttrTypes),
+		"commit":            types.ObjectNull(repositoryCommitType.AttrTypes),
+		"token_secure_name": types.StringNull(),
 	})
 
 	dst := &ProvisioningRepository{}

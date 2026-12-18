@@ -471,6 +471,190 @@ func TestAccProvisioningRepository_secureRemoval(t *testing.T) {
 	})
 }
 
+// A user references secure values by name from the spec instead of using the
+// deprecated secure block. Changing a name sends the new reference. Dropping a name
+// removes only that reference and keeps the others.
+func TestAccProvisioningRepository_secureValueReferences(t *testing.T) {
+	testutils.CheckOSSTestsEnabled(t, ">=13.0.0")
+	waitForProvisioningAPI(t)
+
+	uid := "git-sync-repo-refs-" + strings.ToLower(acctest.RandString(8))
+	suffix := strings.ToLower(acctest.RandString(6))
+	tokenA := "pat-a-" + suffix
+	tokenB := "pat-b-" + suffix
+	signingKey := "signing-key-" + suffix
+
+	expectNames := func(token, signing string) terraformresource.TestCheckFunc {
+		return testAccProvisioningRepositoryEventually(provisioningRepositoryResourceName, func(repo *appplatform.ProvisioningRepository) error {
+			if repo.Secure.Token.Name != token {
+				return fmt.Errorf("expected token reference %q, got %q", token, repo.Secure.Token.Name)
+			}
+			if repo.Secure.CommitSigningKey.Name != signing {
+				return fmt.Errorf("expected signing key reference %q, got %q", signing, repo.Secure.CommitSigningKey.Name)
+			}
+			return nil
+		})
+	}
+
+	terraformresource.Test(t, terraformresource.TestCase{
+		ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
+		CheckDestroy:             testAccCheckProvisioningRepositoryDestroy,
+		Steps: []terraformresource.TestStep{
+			{
+				Config: testAccProvisioningRepositoryConfigWithRefs(uid, tokenA, ""),
+				Check: terraformresource.ComposeTestCheckFunc(
+					terraformresource.TestCheckNoResourceAttr(provisioningRepositoryResourceName, "secure_version"),
+					expectNames(tokenA, ""),
+				),
+			},
+			{
+				Config: testAccProvisioningRepositoryConfigWithRefs(uid, tokenB, signingKey),
+				Check:  expectNames(tokenB, signingKey),
+			},
+			{
+				Config: testAccProvisioningRepositoryConfigWithRefs(uid, tokenB, ""),
+				Check:  expectNames(tokenB, ""),
+			},
+		},
+	})
+}
+
+// A user moves a repository from a token that a secure value holds to a GitHub App
+// connection, and back. Dropping the token reference must remove the token, and
+// adding it must replace whatever the connection set. The fixture key is not a real
+// GitHub App, so Grafana cannot create a token from the connection here. The test
+// checks the references that the provider sends, not a created token.
+func TestAccProvisioningRepository_switchBetweenTokenReferenceAndConnection(t *testing.T) {
+	testutils.CheckOSSTestsEnabled(t, ">=13.0.0")
+	waitForProvisioningAPI(t)
+
+	connectionUID := "git-sync-conn-switch-" + strings.ToLower(acctest.RandString(8))
+	repositoryUID := "git-sync-repo-switch-" + strings.ToLower(acctest.RandString(8))
+	tokenName := "pat-" + strings.ToLower(acctest.RandString(8))
+	key := provisioningFixturePath(t, "github-app-private-key-v1.pem")
+
+	usesToken := func() terraformresource.TestCheckFunc {
+		return testAccProvisioningRepositoryEventually(provisioningRepositoryResourceName, func(repo *appplatform.ProvisioningRepository) error {
+			if repo.Secure.Token.Name != tokenName {
+				return fmt.Errorf("expected token reference %q, got %q", tokenName, repo.Secure.Token.Name)
+			}
+			if repo.Spec.Connection != nil {
+				return fmt.Errorf("expected no connection, got %q", repo.Spec.Connection.Name)
+			}
+			return nil
+		})
+	}
+
+	terraformresource.Test(t, terraformresource.TestCase{
+		ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
+		CheckDestroy:             testAccCheckProvisioningConnectionAndRepositoryDestroy,
+		Steps: []terraformresource.TestStep{
+			{
+				Config: testAccProvisioningRepositorySwitchConfig(repositoryUID, connectionUID, key, tokenName, false),
+				Check:  usesToken(),
+			},
+			{
+				Config: testAccProvisioningRepositorySwitchConfig(repositoryUID, connectionUID, key, tokenName, true),
+				Check: testAccProvisioningRepositoryEventually(provisioningRepositoryResourceName, func(repo *appplatform.ProvisioningRepository) error {
+					if repo.Secure.Token.Name == tokenName {
+						return fmt.Errorf("expected the token reference %q to be removed", tokenName)
+					}
+					if repo.Spec.Connection == nil || repo.Spec.Connection.Name != connectionUID {
+						return fmt.Errorf("expected connection %q, got %+v", connectionUID, repo.Spec.Connection)
+					}
+					return nil
+				}),
+			},
+			{
+				Config: testAccProvisioningRepositorySwitchConfig(repositoryUID, connectionUID, key, tokenName, false),
+				Check:  usesToken(),
+			},
+		},
+	})
+}
+
+// The connection resource stays in every step, so only the repository changes.
+func testAccProvisioningRepositorySwitchConfig(repositoryUID, connectionUID, privateKeyPath, tokenName string, useConnection bool) string {
+	auth := fmt.Sprintf("token_secure_name = %q", tokenName)
+	if useConnection {
+		auth = fmt.Sprintf(`connection {
+      name = %q
+    }`, connectionUID)
+	}
+
+	return fmt.Sprintf(`
+%s
+resource "grafana_apps_provisioning_repository_v0alpha1" "test" {
+  depends_on = [grafana_apps_provisioning_connection_v0alpha1.github_app]
+
+  metadata {
+    uid = %q
+  }
+
+  spec {
+    title     = "Repository that switches authentication"
+    type      = "github"
+    workflows = ["branch"]
+
+    sync {
+      enabled          = false
+      target           = "instance"
+      interval_seconds = 300
+    }
+
+    github {
+      url                         = "https://github.com/grafana/terraform-provider-grafana"
+      branch                      = "main"
+      path                        = "docs"
+      generate_dashboard_previews = false
+    }
+
+    %s
+  }
+}
+`, testAccProvisioningConnectionResource("github_app", connectionUID, "Switch GitHub App connection", "", privateKeyPath, 1), repositoryUID, auth)
+}
+
+func testAccProvisioningRepositoryConfigWithRefs(uid, tokenRef, signingKeyRef string) string {
+	commitBlock := ""
+	if signingKeyRef != "" {
+		commitBlock = fmt.Sprintf(`
+
+    commit {
+      signing_method           = "ssh"
+      signing_key_secure_name = %q
+    }`, signingKeyRef)
+	}
+
+	return fmt.Sprintf(`
+resource "grafana_apps_provisioning_repository_v0alpha1" "test" {
+  metadata {
+    uid = %q
+  }
+
+  spec {
+    title              = "Acceptance Git Sync repository"
+    type               = "github"
+    workflows          = ["write"]
+    token_secure_name = %q
+
+    sync {
+      enabled          = false
+      target           = "instance"
+      interval_seconds = 300
+    }
+
+    github {
+      url                         = "https://github.com/grafana/terraform-provider-grafana"
+      branch                      = "main"
+      path                        = "examples"
+      generate_dashboard_previews = false
+    }%s
+  }
+}
+`, uid, tokenRef, commitBlock)
+}
+
 // A user configures one reusable GitHub App connection and points a repository at
 // it instead of embedding credentials on the repository itself. Removing the
 // repository should not remove the shared connection, and the repository should

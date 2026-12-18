@@ -65,8 +65,8 @@ resource "grafana_apps_provisioning_connection_v0alpha1" "example" {
 
 - `metadata` (Block, Optional) The metadata of the resource. (see [below for nested schema](#nestedblock--metadata))
 - `options` (Block, Optional) Options for applying the resource. (see [below for nested schema](#nestedblock--options))
-- `secure` (Block, Optional) Sensitive credentials. Values are write-only and never stored in Terraform state. (see [below for nested schema](#nestedblock--secure))
-- `secure_version` (Number) Set this to 1 when using `secure`, then increment it to trigger re-application of secure values.
+- `secure` (Block, Optional, Deprecated) Sensitive credentials. Values are write-only and never stored in Terraform state. (see [below for nested schema](#nestedblock--secure))
+- `secure_version` (Number, Deprecated) Set this to 1 when using `secure`, then increment it to trigger re-application of secure values.
 - `spec` (Block, Optional) The spec of the resource. (see [below for nested schema](#nestedblock--spec))
 
 ### Read-Only
@@ -134,3 +134,7 @@ Required:
 
 - `app_id` (String) GitHub App ID.
 - `installation_id` (String) GitHub App installation ID.
+
+Optional:
+
+- `private_key_secure_name` (String) Name of the `grafana_apps_secret_securevalue_v1beta1` that holds the base64-encoded private key of the GitHub App. The secure value must list `provisioning.grafana.app` in `decrypters`.

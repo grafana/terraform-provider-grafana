@@ -70,6 +70,58 @@ resource "grafana_apps_provisioning_repository_v0alpha1" "example" {
 }
 ```
 
+### GitHub Repository with a Token from a Secure Value
+
+```terraform
+variable "github_token" {
+  type      = string
+  sensitive = true
+  ephemeral = true # Write-only values need Terraform 1.11 or later.
+}
+
+resource "grafana_apps_secret_securevalue_v1beta1" "github_token" {
+  metadata {
+    uid = "my-github-folder-repo-token"
+  }
+
+  spec {
+    description = "GitHub token"
+    value       = var.github_token
+    # Git Sync reads the value, so it must be a decrypter.
+    decrypters = ["provisioning.grafana.app"]
+  }
+}
+
+resource "grafana_apps_provisioning_repository_v0alpha1" "github_token_secure_name" {
+  metadata {
+    uid = "my-github-folder-repo"
+  }
+
+  spec {
+    title       = "My GitHub Folder Repository"
+    description = "Folder-scoped GitHub repository that reads its token from a secure value"
+    type        = "github"
+
+    workflows = ["write", "branch"]
+
+    # The name of the secure value, not the token itself.
+    token_secure_name = grafana_apps_secret_securevalue_v1beta1.github_token.metadata[0].uid
+
+    sync {
+      enabled          = true
+      target           = "folder"
+      interval_seconds = 60
+    }
+
+    github {
+      url    = "https://github.com/example/grafana-dashboards"
+      branch = "main"
+      path   = "grafanatftest"
+    }
+  }
+}
+```
+
 ### GitHub Repository via GitHub App Connection
 
 ```terraform
@@ -281,8 +333,8 @@ resource "grafana_apps_provisioning_repository_v0alpha1" "local_repo" {
 
 - `metadata` (Block, Optional) The metadata of the resource. (see [below for nested schema](#nestedblock--metadata))
 - `options` (Block, Optional) Options for applying the resource. (see [below for nested schema](#nestedblock--options))
-- `secure` (Block, Optional) Sensitive credentials. Values are write-only and never stored in Terraform state. (see [below for nested schema](#nestedblock--secure))
-- `secure_version` (Number) Set this to 1 when using `secure`, then increment it to trigger re-application of secure values.
+- `secure` (Block, Optional, Deprecated) Sensitive credentials. Values are write-only and never stored in Terraform state. (see [below for nested schema](#nestedblock--secure))
+- `secure_version` (Number, Deprecated) Set this to 1 when using `secure`, then increment it to trigger re-application of secure values.
 - `spec` (Block, Optional) The spec of the resource. (see [below for nested schema](#nestedblock--spec))
 
 ### Read-Only
@@ -352,6 +404,7 @@ Optional:
 - `local` (Block, Optional) Local filesystem repository configuration. (see [below for nested schema](#nestedblock--spec--local))
 - `pull_request` (Block, Optional) Pull request options for the branch workflow. (see [below for nested schema](#nestedblock--spec--pull_request))
 - `sync` (Block, Optional) Sync configuration. (see [below for nested schema](#nestedblock--spec--sync))
+- `token_secure_name` (String) Name of the `grafana_apps_secret_securevalue_v1beta1` that holds the access token. The secure value must list `provisioning.grafana.app` in `decrypters`. Not allowed together with `connection`, because Grafana creates the token from the connection.
 - `webhook` (Block, Optional) Webhook delivery configuration. (see [below for nested schema](#nestedblock--spec--webhook))
 - `workflows` (List of String) Allowed change workflows: write, branch.
 
@@ -383,9 +436,10 @@ Optional:
 - `enforce_template` (Boolean) When true, the commit message field in Save drawers is pre-filled from the template and rendered read-only.
 - `signer_email` (String) Email used as the commit signer. Defaults to "noreply@grafana.com" when empty.
 - `signer_name` (String) Name used as the commit signer. Defaults to "Grafana" when empty.
-- `signing_method` (String) Method used to sign commits with the key in `secure.commit_signing_key`: gpg, ssh, or smime. When empty, commits are not signed.
+- `signing_key_secure_name` (String) Name of the `grafana_apps_secret_securevalue_v1beta1` that holds the private key used to sign commits. The secure value must list `provisioning.grafana.app` in `decrypters`. The format of the key is selected by `signing_method`.
+- `signing_method` (String) Method used to sign commits with the key in `signing_key_secure_name`: gpg, ssh, or smime. When empty, commits are not signed.
 - `single_resource_message_template` (String) Template for commit messages produced by single-resource UI operations.
-- `smime_certificate` (String) PEM-encoded X.509 certificate paired with `secure.commit_signing_key` when `signing_method` is smime. This is public, not a secret.
+- `smime_certificate` (String) PEM-encoded X.509 certificate paired with the signing key when `signing_method` is smime. This is public, not a secret.
 
 
 <a id="nestedblock--spec--connection"></a>

@@ -11,6 +11,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -236,6 +237,7 @@ var repositoryCommitType = types.ObjectType{
 		"signer_name":                      types.StringType,
 		"signer_email":                     types.StringType,
 		"signing_method":                   types.StringType,
+		"signing_key_secure_name":          types.StringType,
 		"smime_certificate":                types.StringType,
 	},
 }
@@ -258,6 +260,7 @@ var repositorySpecType = types.ObjectType{
 		"branch":            repositoryBranchType,
 		"pull_request":      repositoryPullRequestType,
 		"commit":            repositoryCommitType,
+		"token_secure_name": types.StringType,
 	},
 }
 
@@ -278,6 +281,7 @@ type RepositorySpecModel struct {
 	Branch           types.Object `tfsdk:"branch"`
 	PullRequest      types.Object `tfsdk:"pull_request"`
 	Commit           types.Object `tfsdk:"commit"`
+	TokenSecureName  types.String `tfsdk:"token_secure_name"`
 }
 
 type RepositorySyncModel struct {
@@ -349,6 +353,7 @@ type RepositoryCommitModel struct {
 	SignerName                    types.String `tfsdk:"signer_name"`
 	SignerEmail                   types.String `tfsdk:"signer_email"`
 	SigningMethod                 types.String `tfsdk:"signing_method"`
+	SigningKeySecureName          types.String `tfsdk:"signing_key_secure_name"`
 	SMIMECertificate              types.String `tfsdk:"smime_certificate"`
 }
 
@@ -375,6 +380,10 @@ Manages Grafana Git Sync repositories for provisioning dashboards and related re
 					"description": schema.StringAttribute{
 						Optional:    true,
 						Description: "Repository description.",
+					},
+					"token_secure_name": schema.StringAttribute{
+						Optional:    true,
+						Description: "Name of the `grafana_apps_secret_securevalue_v1beta1` that holds the access token. The secure value must list `provisioning.grafana.app` in `decrypters`. Not allowed together with `connection`, because Grafana creates the token from the connection.",
 					},
 					"type": schema.StringAttribute{
 						Required:    true,
@@ -608,7 +617,7 @@ Manages Grafana Git Sync repositories for provisioning dashboards and related re
 							},
 							"signing_method": schema.StringAttribute{
 								Optional:    true,
-								Description: "Method used to sign commits with the key in `secure.commit_signing_key`: gpg, ssh, or smime. When empty, commits are not signed.",
+								Description: "Method used to sign commits with the key in `signing_key_secure_name`: gpg, ssh, or smime. When empty, commits are not signed.",
 								Validators: []validator.String{
 									stringvalidator.OneOf(
 										string(provisioningv0alpha1.GPGSigningMethod),
@@ -617,9 +626,13 @@ Manages Grafana Git Sync repositories for provisioning dashboards and related re
 									),
 								},
 							},
+							"signing_key_secure_name": schema.StringAttribute{
+								Optional:    true,
+								Description: "Name of the `grafana_apps_secret_securevalue_v1beta1` that holds the private key used to sign commits. The secure value must list `provisioning.grafana.app` in `decrypters`. The format of the key is selected by `signing_method`.",
+							},
 							"smime_certificate": schema.StringAttribute{
 								Optional:    true,
-								Description: "PEM-encoded X.509 certificate paired with `secure.commit_signing_key` when `signing_method` is smime. This is public, not a secret.",
+								Description: "PEM-encoded X.509 certificate paired with the signing key when `signing_method` is smime. This is public, not a secret.",
 							},
 						},
 					},
@@ -640,10 +653,13 @@ Manages Grafana Git Sync repositories for provisioning dashboards and related re
 						Description: "Private key used to sign commits the repository writes back. The format is selected by `spec.commit.signing_method`.",
 					},
 				},
+				SecureDeprecationMessage: "Use `spec.token_secure_name` and `spec.commit.signing_key_secure_name` to reference a `grafana_apps_secret_securevalue_v1beta1`. The `secure` block and `secure_version` will be removed in the next major version.",
 			},
-			SpecParser:   parseRepositorySpec,
-			SpecSaver:    saveRepositorySpec,
-			SecureParser: DefaultSecureParser[*ProvisioningRepository],
+			SpecParser:       parseRepositorySpec,
+			SpecSaver:        saveRepositorySpec,
+			SecureParser:     DefaultSecureParser[*ProvisioningRepository],
+			SpecSecureRefs:   repositorySpecSecureRefs,
+			ConfigValidators: []resource.ConfigValidator{repositorySecureConflictValidator{}},
 		},
 	)
 }
@@ -1218,6 +1234,10 @@ func saveRepositorySpec(ctx context.Context, src *ProvisioningRepository, dst *R
 	}
 	values["commit"] = commitValue
 
+	// Import leaves the references null. A stored name may come from the deprecated
+	// `secure` block, and a later plan would then remove it.
+	values["token_secure_name"] = types.StringNull()
+
 	spec, d := types.ObjectValue(repositorySpecType.AttrTypes, values)
 	if d.HasError() {
 		return d
@@ -1409,7 +1429,8 @@ func saveRepositoryCommitSpec(ctx context.Context, src *provisioningv0alpha1.Com
 	}
 
 	data := RepositoryCommitModel{
-		EnforceTemplate: types.BoolValue(src.EnforceTemplate),
+		EnforceTemplate:      types.BoolValue(src.EnforceTemplate),
+		SigningKeySecureName: types.StringNull(),
 	}
 	if src.SingleResourceMessageTemplate != "" {
 		data.SingleResourceMessageTemplate = types.StringValue(src.SingleResourceMessageTemplate)
