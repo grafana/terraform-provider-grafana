@@ -266,6 +266,7 @@ func parseMySecure(ctx context.Context, secure types.Object, attrs map[string]Se
   - an object with null child values when `secure` is configured.
 - `secure_version` is stored in state; incrementing it creates a Terraform diff that triggers Update.
 - On Update, any secure key declared in `SecureValueAttributes` but omitted from current config is sent as `InlineSecureValue{Remove: true}`.
+- Keys returned by `ServerManagedSecureKeys` are never sent or removed, and a configured value only produces a warning. Use it as a workaround for keys Grafana generates (repository `webhook_secret`, connection `token`, repository `token` with a connection).
 - No secure-key baseline is persisted in Terraform private state.
 - `remove` is intentionally not exposed in Terraform schema; removal is framework-managed.
 - If `secure` is omitted, parser receives null/unknown and no create/name values are set; on Update, schema-driven reconciliation treats all declared secure keys as omitted and sends removals.

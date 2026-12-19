@@ -627,12 +627,13 @@ Manages Grafana Git Sync repositories for provisioning dashboards and related re
 				SecureValueAttributes: map[string]SecureValueAttribute{
 					"token": {
 						Optional:    true,
-						Description: "Token for repository authentication.",
+						Description: "Token for repository authentication. Ignored when `spec.connection` is set, because Grafana generates the token from the connection.",
 					},
 					"webhook_secret": {
-						Optional:    true,
-						APIName:     "webhookSecret",
-						Description: "Webhook secret.",
+						Optional:           true,
+						APIName:            "webhookSecret",
+						Description:        "Ignored. Grafana generates and rotates the webhook secret.",
+						DeprecationMessage: "Grafana generates and rotates the webhook secret. The provider ignores this value; remove it.",
 					},
 					"commit_signing_key": {
 						Optional:    true,
@@ -641,11 +642,20 @@ Manages Grafana Git Sync repositories for provisioning dashboards and related re
 					},
 				},
 			},
-			SpecParser:   parseRepositorySpec,
-			SpecSaver:    saveRepositorySpec,
-			SecureParser: DefaultSecureParser[*ProvisioningRepository],
+			SpecParser:              parseRepositorySpec,
+			SpecSaver:               saveRepositorySpec,
+			SecureParser:            DefaultSecureParser[*ProvisioningRepository],
+			ServerManagedSecureKeys: repositoryServerManagedSecureKeys,
 		},
 	)
+}
+
+// repositoryServerManagedSecureKeys lists the keys Grafana generates: the webhook secret, and the token of a repository with a connection.
+func repositoryServerManagedSecureKeys(obj *ProvisioningRepository) []string {
+	if obj.Spec.Connection != nil && obj.Spec.Connection.Name != "" {
+		return []string{"webhook_secret", "token"}
+	}
+	return []string{"webhook_secret"}
 }
 
 func parseRepositorySpec(ctx context.Context, src types.Object, dst *ProvisioningRepository) diag.Diagnostics {

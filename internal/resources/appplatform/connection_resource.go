@@ -227,14 +227,16 @@ Manages Grafana Git Sync connections used by repositories for provider authentic
 						Description: "Private key for GitHub App authentication.",
 					},
 					"token": {
-						Optional:    true,
-						Description: "Access token.",
+						Optional:           true,
+						Description:        "Ignored. Grafana generates the token from the private key.",
+						DeprecationMessage: "Grafana generates the connection token from the private key. The provider ignores this value; remove it.",
 					},
 				},
 			},
-			SpecParser:   parseConnectionSpec,
-			SpecSaver:    saveConnectionSpec,
-			SecureParser: DefaultSecureParser[*ProvisioningConnection],
+			SpecParser:              parseConnectionSpec,
+			SpecSaver:               saveConnectionSpec,
+			SecureParser:            DefaultSecureParser[*ProvisioningConnection],
+			ServerManagedSecureKeys: func(*ProvisioningConnection) []string { return []string{"token"} },
 		},
 	)
 }
