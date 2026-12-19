@@ -51,7 +51,7 @@ require (
 	github.com/hashicorp/terraform-plugin-log v0.9.0
 	github.com/hashicorp/terraform-plugin-mux v0.18.0
 	github.com/hashicorp/terraform-plugin-sdk/v2 v2.36.1
-	github.com/knadh/koanf/v2 v2.3.5
+	github.com/knadh/koanf/v2 v2.4.1
 	github.com/prometheus/alertmanager v0.27.0
 	github.com/prometheus/common v0.74.0
 	github.com/stretchr/testify v1.12.1
