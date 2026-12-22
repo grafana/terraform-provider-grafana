@@ -20,6 +20,7 @@ var escalationOptions = []string{
 	"notify_person_next_each_time",
 	"notify_on_call_from_schedule",
 	"notify_next_on_call_from_schedule",
+	"notify_on_call_from_schedule_next_each_time",
 	"trigger_webhook",
 	"notify_user_group",
 	"resolve",
@@ -69,7 +70,7 @@ func resourceEscalation() *common.Resource {
 			"important": {
 				Type:        schema.TypeBool,
 				Optional:    true,
-				Description: "Will activate \"important\" personal notification rules. Actual for steps: notify_persons, notify_person_next_each_time, notify_on_call_from_schedule, notify_next_on_call_from_schedule, notify_user_group and notify_team_members",
+				Description: "Will activate \"important\" personal notification rules. Actual for steps: notify_persons, notify_person_next_each_time, notify_on_call_from_schedule, notify_next_on_call_from_schedule, notify_on_call_from_schedule_next_each_time, notify_user_group and notify_team_members",
 			},
 			"duration": {
 				Type:     schema.TypeInt,
@@ -104,7 +105,7 @@ func resourceEscalation() *common.Resource {
 					"num_alerts_in_window",
 					"num_minutes_in_window",
 				},
-				Description: "ID of a Schedule for notify_on_call_from_schedule or notify_next_on_call_from_schedule type step.",
+				Description: "ID of a Schedule for notify_on_call_from_schedule, notify_next_on_call_from_schedule, or notify_on_call_from_schedule_next_each_time type steps.",
 			},
 			"persons_to_notify": {
 				Type: schema.TypeSet,
@@ -298,7 +299,7 @@ var escalationFieldRules = []escalationFieldRule{
 	{"persons_to_notify", "persons_to_notify", []string{"notify_persons"}},
 	{"notify_to_team_members", "notify_to_team_members", []string{"notify_team_members", "pause_until_team_hours"}},
 	{"severity", "severity", []string{"declare_incident"}},
-	{"notify_on_call_from_schedule", "notify_on_call_from_schedule", []string{"notify_on_call_from_schedule", "notify_next_on_call_from_schedule"}},
+	{"notify_on_call_from_schedule", "notify_on_call_from_schedule", []string{"notify_on_call_from_schedule", "notify_next_on_call_from_schedule", "notify_on_call_from_schedule_next_each_time"}},
 	{"persons_to_notify_next_each_time", "persons_to_notify_next_each_time", []string{"notify_person_next_each_time"}},
 	{"group_to_notify", "notify_to_group", []string{"notify_user_group"}},
 	{"action_to_trigger", "action to trigger", []string{"trigger_webhook"}},
@@ -487,7 +488,8 @@ func resourceEscalationUpdate(ctx context.Context, d *schema.ResourceData, clien
 
 	notifyOnCallFromScheduleData, notifyOnCallFromScheduleDataOk := d.GetOk("notify_on_call_from_schedule")
 	if notifyOnCallFromScheduleDataOk {
-		if typeData == "notify_on_call_from_schedule" || typeData == "notify_next_on_call_from_schedule" {
+		switch typeData {
+		case "notify_on_call_from_schedule", "notify_next_on_call_from_schedule", "notify_on_call_from_schedule_next_each_time":
 			updateOptions.NotifyOnCallFromSchedule = notifyOnCallFromScheduleData.(string)
 		}
 	}
