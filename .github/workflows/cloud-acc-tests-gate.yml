@@ -27,7 +27,7 @@ jobs:
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
           THIS_REPO: ${{ github.repository }}
           POLL_INTERVAL_SECONDS: 30
-          ABORT_AFTER_SECONDS: 2400 # match cloud-acc-tests turnstyle safety net
+          ABORT_AFTER_SECONDS: 7200 # Allow two hours for queueing and execution during Renovate bursts.
         run: |
           set -euo pipefail
           if [ "$HEAD_REPO" != "$THIS_REPO" ]; then
