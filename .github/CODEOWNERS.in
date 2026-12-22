@@ -19,13 +19,13 @@
 /internal/common/connectionsapi/**         @grafana/growth-engineering
 /internal/common/fleetmanagementapi/**     @grafana/fleet-management-backend
 /internal/common/frontendo11yapi/**        @grafana/frontend-o11y
-/internal/common/k6providerapi/**          @grafana/k6-backend
+/internal/common/k6providerapi/**          @grafana/k6-cloud-maintainers
 
 # k6bundle function
-/internal/functions/**                     @grafana/k6-backend
-/examples/functions/k6bundle/**            @grafana/k6-backend
-/docs/functions/k6bundle.md               @grafana/k6-backend
-/templates/functions/k6bundle.md.tmpl    @grafana/k6-backend
+/internal/functions/**                     @grafana/k6-cloud-maintainers
+/examples/functions/k6bundle/**            @grafana/k6-cloud-maintainers
+/docs/functions/k6bundle.md               @grafana/k6-cloud-maintainers
+/templates/functions/k6bundle.md.tmpl    @grafana/k6-cloud-maintainers
 
 # adaptive_traces_default_policies function (the last matching rule wins, so these override /internal/functions/** above)
 /internal/functions/adaptive_traces_default_policies*.go  @grafana/adaptive-telemetry
