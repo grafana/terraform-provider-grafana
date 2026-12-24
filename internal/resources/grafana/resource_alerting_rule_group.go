@@ -400,25 +400,22 @@ func putAlertRuleGroup(ctx context.Context, data *schema.ResourceData, meta any)
 	client, orgID := OAPIClientFromNewOrgResource(meta, data)
 
 	retryErr := retry.RetryContext(ctx, 2*time.Minute, func() *retry.RetryError {
-		respAlertRules, err := client.Provisioning.GetAlertRules()
-		if err != nil {
-			return retry.NonRetryableError(err)
-		}
+		group := data.Get("name").(string)
+		folder := data.Get("folder_uid").(string)
 
 		if data.IsNewResource() {
-			// Check if a rule group with the same name already exists. The API either:
-			// - overwrites the existing rule group if it exists in the same folder, which is not expected of a TF provider.
-			for _, rule := range respAlertRules.Payload {
-				name := data.Get("name").(string)
-				folder := data.Get("folder_uid").(string)
-				if *rule.RuleGroup == name && *rule.FolderUID == folder {
-					return retry.NonRetryableError(fmt.Errorf("rule group with name %q already exists", name))
-				}
+			// Check if a rule group with the same name already exists. The API
+			// overwrites an existing rule group in the same folder, which is not expected of a TF provider.
+			// Only this group is fetched: listing every rule in the org is slow on large instances.
+			existing, err := client.Provisioning.GetAlertRuleGroup(group, folder)
+			if err != nil && !common.IsNotFoundError(err) {
+				return retry.NonRetryableError(err)
+			}
+			if err == nil && existing.Payload != nil && len(existing.Payload.Rules) > 0 {
+				return retry.NonRetryableError(fmt.Errorf("rule group with name %q already exists", group))
 			}
 		}
 
-		group := data.Get("name").(string)
-		folder := data.Get("folder_uid").(string)
 		interval := data.Get("interval_seconds").(int)
 
 		packedRules := data.Get("rule").([]any)
