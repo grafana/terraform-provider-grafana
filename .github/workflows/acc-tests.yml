@@ -74,7 +74,9 @@ jobs:
           resource: ${{ fromJSON(steps.get-secrets.outputs.secrets).GRAFANA_URL }}
           interval: 2000 # 2s
           timeout: 30000 # 30s
-      - uses: nick-fields/retry@ce71cc2ab81d554ebbe88c79ab5975992d79ba08 # v3.0.2
+      - name: Run cloud instance acceptance tests
+        timeout-minutes: 30
+        run: make testacc-cloud-instance
         env:
           GRAFANA_AUTH: ${{ fromJSON(steps.get-secrets.outputs.secrets).GRAFANA_AUTH }}
           GRAFANA_STACK_ID: ${{ fromJSON(steps.get-secrets.outputs.secrets).GRAFANA_STACK_ID }}
@@ -91,10 +93,6 @@ jobs:
           GRAFANA_FLEET_MANAGEMENT_AUTH: ${{ fromJSON(steps.get-secrets.outputs.secrets).GRAFANA_FLEET_MANAGEMENT_AUTH }}
           GRAFANA_FLEET_MANAGEMENT_URL: ${{ fromJSON(steps.get-secrets.outputs.secrets).GRAFANA_FLEET_MANAGEMENT_URL }}
           GRAFANA_ASSERTS_CLOUD_ACCESS_POLICY_TOKEN: ${{ fromJSON(steps.get-secrets.outputs.secrets).GRAFANA_ASSERTS_CLOUD_ACCESS_POLICY_TOKEN }}
-        with:
-          timeout_minutes: 30
-          max_attempts: 3 # Try 3 times to make sure we don't report failures on flaky tests
-          command: make testacc-cloud-instance
   
   local:
     strategy:
@@ -192,11 +190,9 @@ jobs:
         with:
           repo_secrets: |
             GF_ENTERPRISE_LICENSE_TEXT=enterprise:license
-      - uses: nick-fields/retry@ce71cc2ab81d554ebbe88c79ab5975992d79ba08 # v3.0.2
-        with:
-          timeout_minutes: 30
-          max_attempts: 3 # Try 3 times to make sure we don't report failures on flaky tests
-          command: make testacc-${{ matrix.type }}-docker
+      - name: Run Docker acceptance tests
+        timeout-minutes: 30
+        run: make testacc-${{ matrix.type }}-docker
         env:
           GF_ENTERPRISE_LICENSE_TEXT: ${{ fromJSON(steps.get-enterprise-license.outputs.secrets || '{}').GF_ENTERPRISE_LICENSE_TEXT }}
           GRAFANA_VERSION: ${{ matrix.version }}
