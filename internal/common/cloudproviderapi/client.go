@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -12,6 +13,8 @@ import (
 
 	"github.com/hashicorp/go-retryablehttp"
 )
+
+var ErrNotFound = errors.New("resource not found")
 
 type Client struct {
 	authToken      string
@@ -414,6 +417,17 @@ func (c *Client) doAPIRequest(ctx context.Context, method string, path string, b
 		return fmt.Errorf("failed to read response body: %w", err)
 	}
 	if !(resp.StatusCode >= 200 && resp.StatusCode <= 299) {
+		// A missing route also returns 404, but does not indicate a deleted resource.
+		if resp.StatusCode == http.StatusNotFound {
+			var payload struct {
+				Error struct {
+					Code string `json:"code"`
+				} `json:"error"`
+			}
+			if json.Unmarshal(bodyContents, &payload) == nil && payload.Error.Code == "not_found" {
+				return fmt.Errorf("%w: status: %d, body: %s", ErrNotFound, resp.StatusCode, bodyContents)
+			}
+		}
 		return fmt.Errorf("status: %d, body: %v", resp.StatusCode, string(bodyContents))
 	}
 	if responseData != nil && resp.StatusCode != http.StatusNoContent {
