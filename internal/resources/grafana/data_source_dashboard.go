@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"regexp"
 
 	goapi "github.com/grafana/grafana-openapi-client-go/client"
 	"github.com/grafana/grafana-openapi-client-go/client/search"
@@ -11,9 +12,14 @@ import (
 	"github.com/hashicorp/terraform-plugin-log/tflog"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
+	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 
 	"github.com/grafana/terraform-provider-grafana/v5/internal/common"
 )
+
+const dashboardAPIGroup = "dashboard.grafana.app"
+
+var dashboardAPIVersionRegexp = regexp.MustCompile(`^v[0-9]+((alpha|beta)[0-9]+)?$`)
 
 func datasourceDashboard() *common.DataSource {
 	schema := &schema.Resource{
@@ -38,10 +44,19 @@ func datasourceDashboard() *common.DataSource {
 				ExactlyOneOf: []string{"dashboard_id", "uid"},
 				Description:  "The uid of the Grafana dashboard. Specify either this or `dashboard_id`.",
 			},
+			"api_version": {
+				Type:         schema.TypeString,
+				Optional:     true,
+				ValidateFunc: validation.StringMatch(dashboardAPIVersionRegexp, "must be a version such as `v2` or `v2beta1`"),
+				Description: "The dashboard API version to read the dashboard in, such as `v2`. " +
+					"Set this for dashboards that use tabs or other features of the v2 schema: the classic model, which is returned by default, can't represent them. " +
+					"When set, `config_json` has the Kubernetes-style shape (`apiVersion`, `kind`, `metadata` and `spec`), which the `grafana_dashboard` resource accepts on Grafana 13 and later. " +
+					"The Grafana instance must serve the given version.",
+			},
 			"config_json": {
 				Type:        schema.TypeString,
 				Computed:    true,
-				Description: "The complete dashboard model JSON.",
+				Description: "The complete dashboard model JSON. Its shape depends on `api_version`.",
 			},
 			"version": {
 				Type:        schema.TypeInt,
@@ -100,17 +115,26 @@ func dataSourceDashboardRead(ctx context.Context, d *schema.ResourceData, meta a
 		isStarred = dashboardIsStarred(ctx, client, uid)
 	}
 
-	resp, err := client.Dashboards.GetDashboardByUID(uid)
+	apiVersion := d.Get("api_version").(string)
+	resp, err := readDashboardByUID(ctx, client, uid, apiVersion)
 	if err != nil {
 		return diag.FromErr(err)
 	}
 	dashboard := resp.GetPayload()
 	model := dashboard.Dashboard.(map[string]any)
+	configJSON := model
+	if apiVersion != "" {
+		// Older Grafana versions ignore the parameter and return the classic model.
+		if got := dashboard.Meta.APIVersion; got != apiVersion {
+			return diag.Errorf("requested dashboard %q in API version %q, but Grafana returned version %q: check that this Grafana version serves %q", uid, apiVersion, got, apiVersion)
+		}
+		configJSON = kubernetesStyleDashboard(apiVersion, uid, model)
+	}
 
 	d.SetId(MakeOrgResourceID(orgID, uid))
 	d.Set("uid", model["uid"].(string))
 	d.Set("dashboard_id", int64(model["id"].(float64)))
-	configJSONBytes, err := json.Marshal(model)
+	configJSONBytes, err := json.Marshal(configJSON)
 	if err != nil {
 		return diag.FromErr(err)
 	}
@@ -123,6 +147,24 @@ func dataSourceDashboardRead(ctx context.Context, d *schema.ResourceData, meta a
 	d.Set("url", metaClient.GrafanaSubpath(dashboard.Meta.URL))
 
 	return nil
+}
+
+// kubernetesStyleDashboard wraps a dashboard returned by the dashboard API into the
+// shape that the grafana_dashboard resource takes for API versions such as v2.
+// The API adds id, uid and version to the spec. They are not part of it.
+func kubernetesStyleDashboard(apiVersion, uid string, model map[string]any) map[string]any {
+	spec := make(map[string]any, len(model))
+	for k, v := range model {
+		if k != "id" && k != "uid" && k != "version" {
+			spec[k] = v
+		}
+	}
+	return map[string]any{
+		"apiVersion": dashboardAPIGroup + "/" + apiVersion,
+		"kind":       "Dashboard",
+		"metadata":   map[string]any{"name": uid},
+		"spec":       spec,
+	}
 }
 
 // dashboardIsStarred reports whether the authenticated user starred the dashboard.
