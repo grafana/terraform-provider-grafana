@@ -236,3 +236,79 @@ func TestUnitCheck_tcpQueryResponseOrder(t *testing.T) {
 		t.Fatalf("Read stored steps %q, want %q", read, want)
 	}
 }
+
+// TestUnitCheck_folderUIDDiff checks the folder_uid that a plan ends up with.
+// The Synthetic Monitoring app assigns a default folder when a check is saved
+// in the UI, so a folder that is not set in the configuration is kept, while a
+// folder that is set in the configuration is applied.
+func TestUnitCheck_folderUIDDiff(t *testing.T) {
+	const defaultFolder = "grafana-synthetic-monitoring-app"
+
+	for _, tc := range []struct {
+		name     string
+		state    string // folder_uid in state, as read from the API
+		config   string // folder_uid in the configuration; "" means not set
+		expected string // folder_uid after the plan
+	}{
+		{
+			name:     "API assigned a folder, not set in config",
+			state:    defaultFolder,
+			config:   "",
+			expected: defaultFolder,
+		},
+		{
+			name:     "no folder, not set in config",
+			state:    "",
+			config:   "",
+			expected: "",
+		},
+		{
+			name:     "API assigned a folder, other folder set in config",
+			state:    defaultFolder,
+			config:   "other",
+			expected: "other",
+		},
+		{
+			name:     "same folder in state and config",
+			state:    defaultFolder,
+			config:   defaultFolder,
+			expected: defaultFolder,
+		},
+		{
+			name:     "moved to another folder outside Terraform, not set in config",
+			state:    "other",
+			config:   "",
+			expected: "other",
+		},
+		{
+			name:     "in another folder, default folder set in config",
+			state:    "other",
+			config:   defaultFolder,
+			expected: defaultFolder,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := resourceCheck().Schema
+			st := secretManagerCheckState(t, r, false)
+			st.Attributes["folder_uid"] = tc.state
+
+			raw := secretManagerCheckRaw(nil)
+			if tc.config != "" {
+				raw["folder_uid"] = tc.config
+			}
+
+			diff, err := r.Diff(context.Background(), st, terraform.NewResourceConfigRaw(raw), nil)
+			if err != nil {
+				t.Fatalf("Diff returned unexpected error: %v", err)
+			}
+
+			got := tc.state
+			if diff != nil && diff.Attributes["folder_uid"] != nil {
+				got = diff.Attributes["folder_uid"].New
+			}
+			if got != tc.expected {
+				t.Errorf("planned folder_uid = %q, want %q", got, tc.expected)
+			}
+		})
+	}
+}
