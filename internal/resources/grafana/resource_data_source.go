@@ -267,6 +267,8 @@ func UpdateDataSource(ctx context.Context, d *schema.ResourceData, meta any) dia
 
 	dataSource, err := stateToDatasource(d)
 	if err != nil {
+		// Keep the old state, so that the next plan still shows removed secrets.
+		d.Partial(true)
 		return diag.FromErr(err)
 	}
 
@@ -290,6 +292,7 @@ func UpdateDataSource(ctx context.Context, d *schema.ResourceData, meta any) dia
 	_, err = client.Datasources.UpdateDataSourceByUID(idStr, &body)
 
 	if err != nil {
+		d.Partial(true)
 		return append(diags, diag.FromErr(err)...)
 	}
 
@@ -405,6 +408,7 @@ func stateToDatasourceConfig(d *schema.ResourceData) (map[string]any, map[string
 	}
 
 	jd, sd = jsonDataWithHeaders(jd, sd, httpHeaders)
+	clearRemovedSecureJSONData(d, sd)
 	return jd, sd, nil
 }
 
@@ -445,6 +449,27 @@ func jsonDataWithHeaders(inputJSONData map[string]any, inputSecureJSONData map[s
 	}
 
 	return jsonData, secureJSONData
+}
+
+// clearRemovedSecureJSONData empties removed secrets, because Grafana keeps the ones an update omits.
+func clearRemovedSecureJSONData(d *schema.ResourceData, secureJSONData map[string]string) {
+	clearIfRemoved := func(key string) {
+		if _, ok := secureJSONData[key]; !ok {
+			secureJSONData[key] = ""
+		}
+	}
+
+	var oldSecureJSONData map[string]any
+	oldEncoded, _ := d.GetChange("secure_json_data_encoded")
+	json.Unmarshal([]byte(oldEncoded.(string)), &oldSecureJSONData)
+	for key := range oldSecureJSONData {
+		clearIfRemoved(key)
+	}
+
+	oldHeaders, _ := d.GetChange("http_headers")
+	for idx := range len(oldHeaders.(map[string]any)) {
+		clearIfRemoved(fmt.Sprintf("httpHeaderValue%d", idx+1))
+	}
 }
 
 func removeHeadersFromJSONData(input map[string]any) (map[string]any, map[string]string) {

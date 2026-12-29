@@ -426,6 +426,57 @@ func TestAccDataSource_SeparateConfig(t *testing.T) {
 	})
 }
 
+func TestAccDataSource_RemoveSecrets(t *testing.T) {
+	testutils.CheckOSSTestsEnabled(t)
+
+	var dataSource models.DataSource
+	dsName := acctest.RandString(10)
+
+	config := func(secrets string) string {
+		return fmt.Sprintf(`
+		resource "grafana_data_source" "test" {
+			type = "prometheus"
+			name = "%s"
+			url  = "http://acc-test.invalid/"
+			%s
+		}`, dsName, secrets)
+	}
+	checkSecrets := func(want map[string]bool) resource.TestCheckFunc {
+		return resource.ComposeTestCheckFunc(
+			datasourceCheckExists.exists("grafana_data_source.test", &dataSource),
+			func(*terraform.State) error {
+				if !reflect.DeepEqual(dataSource.SecureJSONFields, want) {
+					return fmt.Errorf("stored secrets: %v, expected: %v", dataSource.SecureJSONFields, want)
+				}
+				return nil
+			},
+		)
+	}
+
+	resource.ParallelTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
+		CheckDestroy:             datasourceCheckExists.destroyed(&dataSource, nil),
+		Steps: []resource.TestStep{
+			{
+				Config: config(`
+				http_headers             = { "X-First" = "1", "X-Second" = "2" }
+				secure_json_data_encoded = jsonencode({ basicAuthPassword = "password", tlsCACert = "ca" })`),
+				Check: checkSecrets(map[string]bool{"basicAuthPassword": true, "tlsCACert": true, "httpHeaderValue1": true, "httpHeaderValue2": true}),
+			},
+			{
+				Config: config(`
+				http_headers             = { "X-Second" = "2" }
+				secure_json_data_encoded = jsonencode({ tlsCACert = "ca" })`),
+				Check: checkSecrets(map[string]bool{"tlsCACert": true, "httpHeaderValue1": true}),
+			},
+			{
+				Config: config(""),
+				Check:  checkSecrets(map[string]bool{}),
+			},
+		},
+	})
+}
+
 func TestAccDataSource_ImportReadOnly(t *testing.T) {
 	testutils.CheckCloudInstanceTestsEnabled(t)
 
