@@ -138,11 +138,11 @@ Required:
 Optional:
 
 - `annotations` (Map of String) Key-value pairs of metadata to attach to the alert rule. They add additional information, such as a `summary` or `runbook_url`, to help identify and investigate alerts. The `__dashboardUid__` and `__panelId__` annotations, which link alerts to a panel, must be set together. Defaults to `map[]`.
-- `condition` (String) The `ref_id` of the query node in the `data` field to use as the alert condition.
-- `exec_err_state` (String) Describes what state to enter when the rule's query is invalid and the rule cannot be executed. Options are OK, Error, KeepLast, and Alerting.  Defaults to Alerting if not set.
+- `condition` (String) The `ref_id` of the query node in the `data` field to use as the alert condition. Required for alert rules, and cannot be used with `record`.
+- `exec_err_state` (String) Describes what state to enter when the rule's query is invalid and the rule cannot be executed. Options are OK, Error, KeepLast, and Alerting. Defaults to Alerting if not set, unlike rules created in the Grafana UI, which default to Error.
 - `for` (String) The amount of time for which the rule must be breached for the rule to be considered to be Firing. Before this time has elapsed, the rule is only considered to be Pending. Defaults to `0`.
 - `is_paused` (Boolean) Sets whether the alert should be paused or not. Defaults to `false`.
-- `keep_firing_for` (String) The amount of time for which the rule will considered to be Recovering after initially Firing. Before this time has elapsed, the rule will continue to fire once it's been triggered.
+- `keep_firing_for` (String) The amount of time for which the rule will be considered to be Recovering after initially Firing. Before this time has elapsed, the rule will continue to fire once it's been triggered.
 - `labels` (Map of String) Key-value pairs to attach to the alert rule that can be used in matching, grouping, and routing. Defaults to `map[]`.
 - `missing_series_evals_to_resolve` (Number) The number of missing series evaluations that must occur before the rule is considered to be resolved.
 - `no_data_state` (String) Describes what state to enter when the rule's query returns No Data. Options are OK, NoData, KeepLast, and Alerting. Defaults to NoData if not set.
@@ -155,7 +155,7 @@ Optional:
 
 Required:
 
-- `datasource_uid` (String) The UID of the datasource being queried, or "-100" if this stage is an expression stage.
+- `datasource_uid` (String) The UID of the datasource being queried, or "__expr__" if this stage is an expression stage. The older value "-100" also works.
 - `model` (String) Custom JSON data to send to the specified datasource when querying.
 - `ref_id` (String) A unique string to identify this query stage within a rule.
 - `relative_time_range` (Block List, Min: 1, Max: 1) The time range, relative to when the query is executed, across which to query. (see [below for nested schema](#nestedblock--rule--data--relative_time_range))
