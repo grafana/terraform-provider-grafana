@@ -305,7 +305,18 @@ func ReadDataSource(ctx context.Context, d *schema.ResourceData, meta any) diag.
 		return err
 	}
 
+	// Grafana keeps a removed username, so ignore one that nothing uses.
+	if d.Get("basic_auth_username") == "" && !usesBasicAuthUsername(resp.Payload) {
+		resp.Payload.BasicAuthUser = ""
+	}
+
 	return datasourceToState(d, resp.Payload)
+}
+
+func usesBasicAuthUsername(dataSource *models.DataSource) bool {
+	jsonData, _ := dataSource.JSONData.(map[string]any)
+	// The Infinity plugin uses this username for digest auth while basic auth is disabled.
+	return dataSource.BasicAuth || jsonData["auth_method"] == "digestAuth"
 }
 
 // DeleteDataSource deletes a Grafana datasource

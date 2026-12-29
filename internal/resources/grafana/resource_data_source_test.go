@@ -152,6 +152,46 @@ func TestAccDataSource_TestData(t *testing.T) {
 	})
 }
 
+// Grafana keeps the stored username after basic auth is disabled. The plan after each step must still be empty.
+// See https://github.com/grafana/terraform-provider-grafana/issues/2901
+func TestAccDataSource_DisableBasicAuth(t *testing.T) {
+	testutils.CheckOSSTestsEnabled(t)
+
+	var dataSource models.DataSource
+
+	dsName := acctest.RandString(10)
+	config := func(basicAuth string) string {
+		return fmt.Sprintf(`
+	resource "grafana_data_source" "tempo" {
+		type = "tempo"
+		name = "%s"
+		url  = "http://acc-test.invalid/"
+		%s
+	}`, dsName, basicAuth)
+	}
+
+	resource.ParallelTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
+		CheckDestroy:             datasourceCheckExists.destroyed(&dataSource, nil),
+		Steps: []resource.TestStep{
+			{
+				Config: config(`
+		basic_auth_enabled  = true
+		basic_auth_username = "ba_username"`),
+				Check: resource.ComposeTestCheckFunc(
+					datasourceCheckExists.exists("grafana_data_source.tempo", &dataSource),
+					resource.TestCheckResourceAttr("grafana_data_source.tempo", "basic_auth_enabled", "true"),
+					resource.TestCheckResourceAttr("grafana_data_source.tempo", "basic_auth_username", "ba_username"),
+				),
+			},
+			{
+				Config: config(`basic_auth_enabled = false`),
+				Check:  resource.TestCheckResourceAttr("grafana_data_source.tempo", "basic_auth_enabled", "false"),
+			},
+		},
+	})
+}
+
 func TestAccDataSource_Influx(t *testing.T) {
 	testutils.CheckOSSTestsEnabled(t)
 
