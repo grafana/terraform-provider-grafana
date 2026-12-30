@@ -64,14 +64,13 @@ func TestProviderConfigure(t *testing.T) {
 		}
 	}
 
-	envBackup := os.Environ()
-	defer func() {
-		os.Clearenv()
-		for _, v := range envBackup {
-			kv := strings.SplitN(v, "=", 2)
-			os.Setenv(kv[0], kv[1])
+	// Isolate provider configuration without hiding Terraform from the SDK.
+	for _, entry := range os.Environ() {
+		if strings.HasPrefix(entry, "GRAFANA_") {
+			key, _, _ := strings.Cut(entry, "=")
+			t.Setenv(key, "")
 		}
-	}()
+	}
 
 	cases := []struct {
 		name        string
@@ -158,9 +157,8 @@ func TestProviderConfigure(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			os.Clearenv()
 			for k, v := range tc.env {
-				os.Setenv(k, v)
+				t.Setenv(k, v)
 			}
 
 			test := resource.TestStep{
