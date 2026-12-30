@@ -48,6 +48,8 @@ resource "grafana_k6_project_limits" "test_limits" {
 
 Import is supported using the following syntax:
 
+The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:
+
 ```shell
 terraform import grafana_k6_project_limits.name "{{ project_id }}"
 ```

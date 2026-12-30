@@ -72,6 +72,8 @@ resource "grafana_data_source_config_lbac_rules" "test_rule" {
 
 Import is supported using the following syntax:
 
+The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:
+
 ```shell
 terraform import grafana_data_source_config_lbac_rules.name "{{ datasource_uid }}"
 ```

@@ -106,6 +106,8 @@ resource "grafana_oncall_user_notification_rule" "my_user_important_step_3" {
 
 Import is supported using the following syntax:
 
+The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:
+
 ```shell
 terraform import grafana_oncall_user_notification_rule.name "{{ id }}"
 ```

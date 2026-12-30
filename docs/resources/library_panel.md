@@ -63,6 +63,8 @@ resource "grafana_library_panel" "test" {
 
 Import is supported using the following syntax:
 
+The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:
+
 ```shell
 terraform import grafana_library_panel.name "{{ uid }}"
 terraform import grafana_library_panel.name "{{ orgID }}:{{ uid }}"

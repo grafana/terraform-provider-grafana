@@ -57,6 +57,8 @@ resource "grafana_data_source_cache_config" "loki_cache" {
 
 Import is supported using the following syntax:
 
+The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:
+
 ```shell
 terraform import grafana_data_source_cache_config.name "{{ datasource_uid }}"
 terraform import grafana_data_source_cache_config.name "{{ orgID }}:{{ datasource_uid }}"

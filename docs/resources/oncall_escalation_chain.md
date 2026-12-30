@@ -49,6 +49,8 @@ resource "grafana_oncall_escalation_chain" "default" {
 
 Import is supported using the following syntax:
 
+The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:
+
 ```shell
 terraform import grafana_oncall_escalation_chain.name "{{ id }}"
 ```

@@ -50,6 +50,8 @@ resource "grafana_message_template" "my_template" {
 
 Import is supported using the following syntax:
 
+The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:
+
 ```shell
 terraform import grafana_message_template.name "{{ name }}"
 terraform import grafana_message_template.name "{{ orgID }}:{{ name }}"
