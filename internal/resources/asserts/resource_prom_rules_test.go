@@ -460,7 +460,7 @@ resource "grafana_asserts_prom_rule_file" "test" {
     name = "inactive_rules"
 
     rule {
-      record = "custom:test:metric"
+      record = "custom:test:metric:inactive"
       expr   = "up"
     }
   }
