@@ -3,6 +3,7 @@ package testutils
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -15,6 +16,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/terraform"
+	"google.golang.org/grpc/grpclog"
 )
 
 var (
@@ -52,6 +54,8 @@ func init() {
 
 	// If any acceptance tests are enabled, the test provider must be configured
 	if AccTestsEnabled("TF_ACC") {
+		configureGRPCLogging()
+
 		// Since we are outside the scope of the Terraform configuration we must
 		// call Configure() to properly initialize the provider configuration.
 		err := Provider.Configure(context.Background(), terraform.NewResourceConfigRaw(nil))
@@ -59,6 +63,23 @@ func init() {
 			panic(fmt.Sprintf("failed to configure provider: %v", err))
 		}
 	}
+}
+
+// Kubernetes' etcd3 package replaces gRPC's logger with klog during init.
+// Restore gRPC's error-only default before starting acceptance test servers
+// so routine plugin shutdown warnings don't obscure test failures.
+func configureGRPCLogging() {
+	info, warning, errors := io.Discard, io.Discard, io.Discard
+	switch strings.ToLower(os.Getenv("GRPC_GO_LOG_SEVERITY_LEVEL")) {
+	case "info":
+		info = os.Stderr
+	case "warning":
+		warning = os.Stderr
+	default:
+		errors = os.Stderr
+	}
+	verbosity, _ := strconv.Atoi(os.Getenv("GRPC_GO_LOG_VERBOSITY_LEVEL"))
+	grpclog.SetLoggerV2(grpclog.NewLoggerV2WithVerbosity(info, warning, errors, verbosity))
 }
 
 // TestAccExample returns an example config from the examples directory.
