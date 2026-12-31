@@ -32,12 +32,13 @@ func scanGoFiles(root string, components []component) error {
 		tfNameToIndices[c.TFName] = append(tfNameToIndices[c.TFName], i)
 	}
 
-	// registrationFuncs are the selector names on "common" we look for
-	registrationFuncs := map[string]bool{
-		"NewLegacySDKResource":   true,
-		"NewResource":            true,
-		"NewLegacySDKDataSource": true,
-		"NewDataSource":          true,
+	// registrationFuncs are the selector names on "common" we look for,
+	// mapped to the component type they register.
+	registrationFuncs := map[string]string{
+		"NewLegacySDKResource":   "terraform-resource",
+		"NewResource":            "terraform-resource",
+		"NewLegacySDKDataSource": "terraform-data-source",
+		"NewDataSource":          "terraform-data-source",
 	}
 
 	var appplatformFiles []appplatformFile
@@ -134,7 +135,7 @@ func scanPackageFiles(
 	root string,
 	files map[string]*ast.File,
 	stringConsts map[string]string,
-	registrationFuncs map[string]bool,
+	registrationFuncs map[string]string,
 	tfNameToIndices map[string][]int,
 	components []component,
 	appplatformFiles *[]appplatformFile,
@@ -150,7 +151,7 @@ func scanPackageFiles(
 		}
 
 		ast.Inspect(file, func(n ast.Node) bool {
-			name := extractRegistrationName(n, registrationFuncs, stringConsts)
+			name, typ := extractRegistrationName(n, registrationFuncs, stringConsts)
 			if name == "" {
 				return true
 			}
@@ -158,7 +159,7 @@ func scanPackageFiles(
 			if indices, ok := tfNameToIndices[name]; ok {
 				for _, idx := range indices {
 					c := &components[idx]
-					if strings.HasPrefix(rel, c.PkgDir+"/") {
+					if c.Type == typ && strings.HasPrefix(rel, c.PkgDir+"/") {
 						c.SourceFiles = append(c.SourceFiles, rel)
 					}
 				}
@@ -169,27 +170,29 @@ func scanPackageFiles(
 }
 
 // extractRegistrationName checks if an AST node is a common.New*() registration
-// call and returns the resource name argument, or "" if not a match.
-func extractRegistrationName(n ast.Node, registrationFuncs map[string]bool, stringConsts map[string]string) string {
+// call and returns the resource name argument and the component type it
+// registers, or "" if not a match.
+func extractRegistrationName(n ast.Node, registrationFuncs map[string]string, stringConsts map[string]string) (string, string) {
 	call, ok := n.(*ast.CallExpr)
 	if !ok {
-		return ""
+		return "", ""
 	}
 	sel, ok := call.Fun.(*ast.SelectorExpr)
 	if !ok {
-		return ""
+		return "", ""
 	}
 	ident, ok := sel.X.(*ast.Ident)
 	if !ok || ident.Name != "common" {
-		return ""
+		return "", ""
 	}
-	if !registrationFuncs[sel.Sel.Name] {
-		return ""
+	typ, ok := registrationFuncs[sel.Sel.Name]
+	if !ok {
+		return "", ""
 	}
 	if len(call.Args) < 2 {
-		return ""
+		return "", ""
 	}
-	return resolveStringArg(call.Args[1], stringConsts)
+	return resolveStringArg(call.Args[1], stringConsts), typ
 }
 
 // resolveAppPlatformFallbacks handles appplatform resources whose names are
