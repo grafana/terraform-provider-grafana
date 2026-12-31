@@ -107,7 +107,7 @@ This resource requires Grafana 9.1.0 or later.
 						"keep_firing_for": {
 							Type:             schema.TypeString,
 							Optional:         true,
-							Description:      "The amount of time for which the rule will considered to be Recovering after initially Firing. Before this time has elapsed, the rule will continue to fire once it's been triggered.",
+							Description:      "The amount of time for which the rule will be considered to be Recovering after initially Firing. Before this time has elapsed, the rule will continue to fire once it's been triggered.",
 							ValidateDiagFunc: common.ValidateDurationWithDays,
 							DiffSuppressFunc: func(k, oldValue, newValue string, d *schema.ResourceData) bool {
 								oldDuration, _ := strfmt.ParseDuration(oldValue)
@@ -135,7 +135,7 @@ This resource requires Grafana 9.1.0 or later.
 						"exec_err_state": {
 							Type:        schema.TypeString,
 							Optional:    true,
-							Description: "Describes what state to enter when the rule's query is invalid and the rule cannot be executed. Options are OK, Error, KeepLast, and Alerting.  Defaults to Alerting if not set.",
+							Description: "Describes what state to enter when the rule's query is invalid and the rule cannot be executed. Options are OK, Error, KeepLast, and Alerting. Defaults to Alerting if not set, unlike rules created in the Grafana UI, which default to Error.",
 							DiffSuppressFunc: func(k, oldValue, newValue string, d *schema.ResourceData) bool {
 								// We default to this value later in the pipeline, so we need to account for that here.
 								if newValue == "" {
@@ -147,7 +147,7 @@ This resource requires Grafana 9.1.0 or later.
 						"condition": {
 							Type:        schema.TypeString,
 							Optional:    true,
-							Description: "The `ref_id` of the query node in the `data` field to use as the alert condition.",
+							Description: "The `ref_id` of the query node in the `data` field to use as the alert condition. Required for alert rules, and cannot be used with `record`.",
 						},
 						"data": {
 							Type:             schema.TypeList,
@@ -165,7 +165,7 @@ This resource requires Grafana 9.1.0 or later.
 									"datasource_uid": {
 										Type:        schema.TypeString,
 										Required:    true,
-										Description: "The UID of the datasource being queried, or \"-100\" if this stage is an expression stage.",
+										Description: "The UID of the datasource being queried, or \"__expr__\" if this stage is an expression stage. The older value \"-100\" also works.",
 									},
 									"query_type": {
 										Type:        schema.TypeString,
