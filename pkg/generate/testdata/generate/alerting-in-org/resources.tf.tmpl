@@ -1,29 +1,6 @@
 # __generated__ by Terraform
 # Please review these resources and move them into your main configuration files.
 
-# __generated__ by Terraform from "1:email receiver"
-resource "grafana_contact_point" "_1_email_receiver" {
-  disable_provenance = true
-  name               = "email receiver"
-  email {
-    addresses               = ["<example@email.com>"]
-    disable_resolve_message = false
-    single_email            = false
-  }
-}
-
-# __generated__ by Terraform from "2:email receiver"
-resource "grafana_contact_point" "_2_email_receiver" {
-  disable_provenance = true
-  name               = "email receiver"
-  org_id             = grafana_organization.alerting-org.id
-  email {
-    addresses               = ["<example@email.com>"]
-    disable_resolve_message = false
-    single_email            = false
-  }
-}
-
 # __generated__ by Terraform from "2:my-contact-point"
 resource "grafana_contact_point" "_2_my-contact-point" {
   disable_provenance = false
@@ -70,7 +47,7 @@ resource "grafana_mute_timing" "_2_My_Mute_Timing" {
 
 # __generated__ by Terraform from "1:policy"
 resource "grafana_notification_policy" "_1_policy" {
-  contact_point      = "grafana-default-email"
+  contact_point      = "empty"
   disable_provenance = true
   group_by           = ["grafana_folder", "alertname"]
 }

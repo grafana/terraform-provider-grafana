@@ -1,17 +1,6 @@
 # __generated__ by Terraform
 # Please review these resources and move them into your main configuration files.
 
-# __generated__ by Terraform from "email receiver"
-resource "grafana_contact_point" "email_receiver" {
-  disable_provenance = true
-  name               = "email receiver"
-  email {
-    addresses               = ["<example@email.com>"]
-    disable_resolve_message = false
-    single_email            = false
-  }
-}
-
 # __generated__ by Terraform from "my-dashboard-uid"
 resource "grafana_dashboard" "my-dashboard-uid" {
   config_json = jsonencode({
@@ -29,7 +18,7 @@ resource "grafana_folder" "my-folder-uid" {
 
 # __generated__ by Terraform from "policy"
 resource "grafana_notification_policy" "policy" {
-  contact_point      = "grafana-default-email"
+  contact_point      = "empty"
   disable_provenance = true
   group_by           = ["grafana_folder", "alertname"]
 }

@@ -219,7 +219,7 @@ resource "grafana_dashboard" "testDashboard" {
 {
     "title": "%[1]s",
     "id": 14,
-    "version": "43",
+    "version": 43,
     "uid": "%[1]s"
 }
 EOT

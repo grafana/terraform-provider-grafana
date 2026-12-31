@@ -99,7 +99,7 @@ jobs:
       fail-fast: false # Let all versions run, even if one fails
       matrix:
         # OSS tests, run on all supported versions (see https://endoflife.date/grafana)
-        version: ['13.0.1', '12.4.3', '12.3.6', '12.2.8', '11.6.14']
+        version: ['13.4.1', '13.3.4', '13.2.9', '13.1.13', '13.0.16', '12.4.18']
         type: ['oss']
         subset: ['basic', 'other', 'long']
         include:
@@ -113,44 +113,35 @@ jobs:
           - version: 'nightly'
             type: 'oss'
             subset: 'generic'
-          - version: '13.0.1'
+          - version: '13.4.1'
             type: 'oss'
             subset: examples
-          - version: '12.4.3'
-            type: 'oss'
-            subset: examples
-          - version: '11.6.14'
+          - version: '12.4.18'
             type: 'oss'
             subset: examples
           # TLS proxy tests, run only on latest version
-          - version: '13.0.1'
+          - version: '13.4.1'
             type: 'tls'
             subset: 'basic'
           # Sub-path tests. Runs tests on localhost:3000/grafana/
-          - version: '13.0.1'
+          - version: '13.4.1'
             type: 'subpath'
             subset: 'basic'
-          - version: '13.0.1'
+          - version: '13.4.1'
             type: 'subpath'
             subset: 'other'
           # Enterprise tests
-          - version: '13.0.1'
+          - version: '13.4.1'
             type: 'enterprise'
             subset: 'enterprise'
-          - version: '12.4.3'
-            type: 'enterprise'
-            subset: 'enterprise'
-          - version: '11.6.14'
+          - version: '12.4.18'
             type: 'enterprise'
             subset: 'enterprise'
           # Generate tests
-          - version: '13.0.1'
+          - version: '13.4.1'
             type: 'enterprise'
             subset: 'generate'
-          - version: '12.4.3'
-            type: 'enterprise'
-            subset: 'generate'
-          - version: '11.6.14'
+          - version: '12.4.18'
             type: 'enterprise'
             subset: 'generate'
     name: ${{ matrix.version }} - ${{ matrix.type }} - ${{ matrix.subset }}

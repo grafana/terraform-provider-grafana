@@ -1,14 +1,4 @@
 import {
-  to = grafana_contact_point._1_email_receiver
-  id = "1:email receiver"
-}
-
-import {
-  to = grafana_contact_point._2_email_receiver
-  id = "2:email receiver"
-}
-
-import {
   to = grafana_contact_point._2_my-contact-point
   id = "2:my-contact-point"
 }

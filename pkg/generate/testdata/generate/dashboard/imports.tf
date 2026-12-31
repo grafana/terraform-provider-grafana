@@ -1,9 +1,4 @@
 import {
-  to = grafana_contact_point.email_receiver
-  id = "email receiver"
-}
-
-import {
   to = grafana_dashboard.my-dashboard-uid
   id = "my-dashboard-uid"
 }

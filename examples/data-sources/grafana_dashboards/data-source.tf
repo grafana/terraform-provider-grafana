@@ -22,6 +22,9 @@ resource "grafana_dashboard" "data_source_dashboards1" {
 resource "grafana_dashboard" "data_source_dashboards2" {
   org_id = grafana_organization.test.id
 
+  # Let the folder initialize default permissions in the new org before creating this root dashboard.
+  depends_on = [grafana_folder.data_source_dashboards]
+
   config_json = jsonencode({
     uid   = "data-source-dashboards-2"
     title = "data_source_dashboards 2"
@@ -64,7 +67,7 @@ data "grafana_dashboards" "limit_one" {
   ]
 }
 
-// The dashboards are not in the default org so this should return an empty list
+// The default org may contain other dashboards, but neither dashboard created above.
 data "grafana_dashboards" "wrong_org" {
   depends_on = [
     grafana_dashboard.data_source_dashboards1,
