@@ -282,7 +282,7 @@ func (r *Resource[T, L]) Schema(ctx context.Context, req resource.SchemaRequest,
 		res.Diagnostics.Append(secureDiags...)
 
 		blocks["secure"] = schema.SingleNestedBlock{
-			Description: "Sensitive credentials. Values are write-only and never stored in Terraform state.",
+			Description: "Sensitive credentials. Values are write-only and never stored in Terraform state. A key that this block leaves out keeps its value. Set `remove = \"true\"` on a key to remove it. Remove the whole block to remove all keys.",
 			Attributes:  secureAttrs,
 		}
 		attrs["secure_version"] = schema.Int64Attribute{
@@ -1433,7 +1433,11 @@ func (r *Resource[T, L]) parseSecureValues(ctx context.Context, cfg tfsdk.Config
 	}
 
 	secureValues := make(map[string]attr.Value, len(r.config.Schema.SecureValueAttributes))
-	if rawSecureValues, err := secureValuesFromRawConfig(cfg.Raw, r.config.Schema.SecureValueAttributes); err == nil {
+	if rawSecureValues, blockPresent, err := secureValuesFromRawConfig(cfg.Raw, r.config.Schema.SecureValueAttributes); err == nil {
+		// An absent block must stay null. Only then does the caller remove all keys.
+		if !blockPresent {
+			return secureObj, diags
+		}
 		secureValues = rawSecureValues
 	} else {
 		for name := range r.config.Schema.SecureValueAttributes {
@@ -1457,29 +1461,32 @@ func (r *Resource[T, L]) parseSecureValues(ctx context.Context, cfg tfsdk.Config
 	return secureObj, diags
 }
 
-func secureValuesFromRawConfig(raw tftypes.Value, attrs map[string]SecureValueAttribute) (map[string]attr.Value, error) {
+func secureValuesFromRawConfig(raw tftypes.Value, attrs map[string]SecureValueAttribute) (map[string]attr.Value, bool, error) {
 	values := make(map[string]attr.Value, len(attrs))
 	for name := range attrs {
 		values[name] = types.MapNull(types.StringType)
 	}
 
 	if !raw.IsKnown() || raw.IsNull() {
-		return values, nil
+		return values, false, nil
 	}
 
 	var root map[string]tftypes.Value
 	if err := raw.As(&root); err != nil {
-		return nil, fmt.Errorf("failed to decode raw config root: %w", err)
+		return nil, false, fmt.Errorf("failed to decode raw config root: %w", err)
 	}
 
 	secureRaw, ok := root["secure"]
-	if !ok || !secureRaw.IsKnown() || secureRaw.IsNull() {
-		return values, nil
+	if !ok || secureRaw.IsNull() {
+		return values, false, nil
+	}
+	if !secureRaw.IsKnown() {
+		return values, true, nil
 	}
 
 	var secureFields map[string]tftypes.Value
 	if err := secureRaw.As(&secureFields); err != nil {
-		return nil, fmt.Errorf("failed to decode raw secure block: %w", err)
+		return nil, false, fmt.Errorf("failed to decode raw secure block: %w", err)
 	}
 
 	for name := range attrs {
@@ -1490,12 +1497,12 @@ func secureValuesFromRawConfig(raw tftypes.Value, attrs map[string]SecureValueAt
 
 		fieldValue, err := secureInlineMapFromRaw(fieldRaw)
 		if err != nil {
-			return nil, fmt.Errorf("failed to decode raw secure.%s field: %w", name, err)
+			return nil, false, fmt.Errorf("failed to decode raw secure.%s field: %w", name, err)
 		}
 		values[name] = fieldValue
 	}
 
-	return values, nil
+	return values, true, nil
 }
 
 func secureInlineMapFromRaw(v tftypes.Value) (types.Map, error) {
@@ -1567,6 +1574,7 @@ func secureValueAPIName(terraformKey string, secureAttr SecureValueAttribute) st
 // them to dst's Secure map/struct fields.
 // Supported field shape for each secure key:
 // - object with exactly one of `name` or `create`
+// - object with `remove = "true"`, which removes the key
 func DefaultSecureParser[T sdkresource.Object](ctx context.Context, secure types.Object, attrs map[string]SecureValueAttribute, dst T) diag.Diagnostics {
 	var diags diag.Diagnostics
 	if secure.IsNull() || secure.IsUnknown() {
@@ -1613,13 +1621,13 @@ func parseInlineSecureValue(fieldName string, fieldValue attr.Value) (apicommon.
 		return apicommon.InlineSecureValue{}, false, diags
 	}
 	for key := range attrs {
-		if key == "name" || key == "create" {
+		if key == "name" || key == "create" || key == "remove" {
 			continue
 		}
 
 		diags.AddError(
 			"failed to parse secure values",
-			fmt.Sprintf("secure field %q object contains unsupported key %q; only `name` and `create` are allowed", fieldName, key),
+			fmt.Sprintf("secure field %q object contains unsupported key %q; only `name`, `create` and `remove` are allowed", fieldName, key),
 		)
 	}
 	if diags.HasError() {
@@ -1628,13 +1636,38 @@ func parseInlineSecureValue(fieldName string, fieldValue attr.Value) (apicommon.
 
 	nameValue := attrs["name"]
 	createValue := attrs["create"]
+	removeValue := attrs["remove"]
 
 	name, hasConfiguredName, nameDiags := configuredSecureStringValue(fieldName, "name", nameValue)
 	diags.Append(nameDiags...)
 	create, hasConfiguredCreate, createDiags := configuredSecureStringValue(fieldName, "create", createValue)
 	diags.Append(createDiags...)
+	remove, hasConfiguredRemove, removeDiags := configuredSecureStringValue(fieldName, "remove", removeValue)
+	diags.Append(removeDiags...)
 	if diags.HasError() {
 		return apicommon.InlineSecureValue{}, false, diags
+	}
+
+	if hasConfiguredRemove {
+		switch remove {
+		case "true":
+			if hasConfiguredName || hasConfiguredCreate {
+				diags.AddError(
+					"failed to parse secure values",
+					fmt.Sprintf("secure field %q object must not set `remove = \"true\"` together with `name` or `create`", fieldName),
+				)
+				return apicommon.InlineSecureValue{}, false, diags
+			}
+			return apicommon.InlineSecureValue{Remove: true}, true, diags
+		case "false":
+			// The key is not removed. `name` or `create` still apply.
+		default:
+			diags.AddError(
+				"failed to parse secure values",
+				fmt.Sprintf("secure field %q object `remove` must be \"true\" or \"false\"", fieldName),
+			)
+			return apicommon.InlineSecureValue{}, false, diags
+		}
 	}
 
 	switch {
@@ -1999,55 +2032,19 @@ func hasSecureValueInput(value attr.Value) bool {
 	return false
 }
 
-func configuredSecureAPIKeySet(secure types.Object, attrs map[string]SecureValueAttribute) map[string]struct{} {
-	configured := make(map[string]struct{}, len(attrs))
-	if secure.IsNull() || secure.IsUnknown() {
-		return configured
-	}
-
-	for key, value := range secure.Attributes() {
-		if !hasConfiguredSecureValue(value) {
-			continue
-		}
-
-		configured[secureValueAPIName(key, attrs[key])] = struct{}{}
-	}
-
-	return configured
-}
-
-func hasConfiguredSecureValue(value attr.Value) bool {
-	if value == nil || value.IsNull() || value.IsUnknown() {
-		return false
-	}
-
-	attrs, err := secureFieldValues(value)
-	if err != nil {
-		return false
-	}
-
-	for _, nestedValue := range attrs {
-		if nestedValue == nil || nestedValue.IsNull() || nestedValue.IsUnknown() {
-			continue
-		}
-
-		return true
-	}
-
-	return false
-}
-
+// A secure block that is absent removes all keys.
+// A secure block that is present only sets the keys it contains.
+// Grafana creates some secure values itself, such as the token and the webhook secret.
+// Thus a key that a present block leaves out must stay as it is.
+// To remove one key, a user sets `remove = "true"` on it. The secure parser handles that.
 func applySchemaBasedSecureRemovals[T sdkresource.Object](dst T, secure types.Object, attrs map[string]SecureValueAttribute) error {
-	configured := configuredSecureAPIKeySet(secure, attrs)
-	removals := make(apicommon.InlineSecureValues)
+	if !secure.IsNull() {
+		return nil
+	}
 
+	removals := make(apicommon.InlineSecureValues, len(attrs))
 	for terraformKey, secureAttr := range attrs {
-		apiKey := secureValueAPIName(terraformKey, secureAttr)
-		if _, found := configured[apiKey]; found {
-			continue
-		}
-
-		removals[apiKey] = apicommon.InlineSecureValue{Remove: true}
+		removals[secureValueAPIName(terraformKey, secureAttr)] = apicommon.InlineSecureValue{Remove: true}
 	}
 
 	if len(removals) == 0 {

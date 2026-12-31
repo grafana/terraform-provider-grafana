@@ -1425,47 +1425,23 @@ func TestPollUntilDeleted(t *testing.T) {
 	})
 }
 
-func TestConfiguredSecureAPIKeySetSkipsNullAndUnknownValues(t *testing.T) {
-	secureObj := types.ObjectValueMust(
-		map[string]attr.Type{
-			"token":         secureValueObjectType(),
-			"client_secret": secureValueObjectType(),
-			"ignored":       secureValueObjectType(),
-			"unknown":       secureValueObjectType(),
-		},
-		map[string]attr.Value{
-			"token":         secureInputObject(types.StringNull(), types.StringValue("token-123")),
-			"client_secret": secureInputObject(types.StringValue("existing-token"), types.StringNull()),
-			"ignored":       secureInputObject(types.StringNull(), types.StringNull()),
-			"unknown":       types.MapUnknown(types.StringType),
-		},
-	)
-
-	require.Equal(t, map[string]struct{}{
-		"token":        {},
-		"clientSecret": {},
-	}, configuredSecureAPIKeySet(secureObj, map[string]SecureValueAttribute{
-		"token":         {Optional: true},
-		"client_secret": {Optional: true, APIName: "clientSecret"},
-		"ignored":       {Optional: true},
-		"unknown":       {Optional: true},
-	}))
-}
-
-func TestApplySchemaBasedSecureRemovalsRemovesMissingKeys(t *testing.T) {
+func TestApplySchemaBasedSecureRemovalsKeepsKeysLeftOutOfPresentBlock(t *testing.T) {
 	attrs := map[string]SecureValueAttribute{
-		"token":         {Optional: true},
-		"client_secret": {Optional: true, APIName: "clientSecret"},
+		"token":               {Optional: true},
+		"client_secret":       {Optional: true, APIName: "clientSecret"},
+		"do_not_remove_token": {Optional: true, APIName: "doNotRemoveToken"},
 	}
 
 	secureObj := types.ObjectValueMust(
 		map[string]attr.Type{
-			"token":         secureValueObjectType(),
-			"client_secret": secureValueObjectType(),
+			"token":               secureValueObjectType(),
+			"client_secret":       secureValueObjectType(),
+			"do_not_remove_token": secureValueObjectType(),
 		},
 		map[string]attr.Value{
-			"token":         secureInputObject(types.StringNull(), types.StringNull()),
-			"client_secret": secureInputObject(types.StringNull(), types.StringValue("secret-456")),
+			"token":               types.MapNull(types.StringType),
+			"client_secret":       secureInputObject(types.StringNull(), types.StringValue("secret-456")),
+			"do_not_remove_token": types.MapNull(types.StringType),
 		},
 	)
 
@@ -1475,13 +1451,120 @@ func TestApplySchemaBasedSecureRemovalsRemovesMissingKeys(t *testing.T) {
 	require.False(t, diags.HasError())
 	require.Equal(t, apicommon.NewSecretValue("secret-456"), dst.Secure["clientSecret"].Create)
 
-	err := applySchemaBasedSecureRemovals(dst, secureObj, map[string]SecureValueAttribute{
-		"token":         {Optional: true},
-		"client_secret": {Optional: true, APIName: "clientSecret"},
-	})
-	require.NoError(t, err)
-	require.True(t, dst.Secure["token"].Remove)
+	existing := apicommon.InlineSecureValue{Name: "existing-token"}
+	dst.Secure["doNotRemoveToken"] = existing
+
+	require.NoError(t, applySchemaBasedSecureRemovals(dst, secureObj, attrs))
+	require.False(t, dst.Secure["token"].Remove)
+	require.Equal(t, existing, dst.Secure["doNotRemoveToken"])
 	require.Equal(t, apicommon.NewSecretValue("secret-456"), dst.Secure["clientSecret"].Create)
+}
+
+func removeMarker(value string) types.Map {
+	return types.MapValueMust(types.StringType, map[string]attr.Value{"remove": types.StringValue(value)})
+}
+
+func TestDefaultSecureParserRemovesKeyMarkedForRemoval(t *testing.T) {
+	attrs := map[string]SecureValueAttribute{
+		"token":          {Optional: true},
+		"client_secret":  {Optional: true, APIName: "clientSecret"},
+		"webhook_secret": {Optional: true, APIName: "webhookSecret"},
+	}
+
+	secureObj := types.ObjectValueMust(
+		map[string]attr.Type{
+			"token":          secureValueObjectType(),
+			"client_secret":  secureValueObjectType(),
+			"webhook_secret": secureValueObjectType(),
+		},
+		map[string]attr.Value{
+			"token":          types.MapNull(types.StringType),
+			"client_secret":  secureInputObject(types.StringNull(), types.StringValue("secret-456")),
+			"webhook_secret": removeMarker("true"),
+		},
+	)
+
+	dst := &secureParserTestObject{}
+	diags := DefaultSecureParser[*secureParserTestObject](context.Background(), secureObj, attrs, dst)
+	require.False(t, diags.HasError())
+	require.NoError(t, applySchemaBasedSecureRemovals(dst, secureObj, attrs))
+	require.True(t, dst.Secure["webhookSecret"].Remove)
+	require.Equal(t, apicommon.NewSecretValue("secret-456"), dst.Secure["clientSecret"].Create)
+	require.NotContains(t, dst.Secure, "token")
+}
+
+func TestDefaultSecureParserIgnoresEmptyValue(t *testing.T) {
+	attrs := map[string]SecureValueAttribute{"webhook_secret": {Optional: true, APIName: "webhookSecret"}}
+	secureObj := types.ObjectValueMust(
+		map[string]attr.Type{"webhook_secret": secureValueObjectType()},
+		map[string]attr.Value{"webhook_secret": types.MapValueMust(types.StringType, map[string]attr.Value{})},
+	)
+
+	dst := &secureParserTestObject{}
+	diags := DefaultSecureParser[*secureParserTestObject](context.Background(), secureObj, attrs, dst)
+	require.False(t, diags.HasError())
+	require.NoError(t, applySchemaBasedSecureRemovals(dst, secureObj, attrs))
+	require.NotContains(t, dst.Secure, "webhookSecret")
+}
+
+func TestDefaultSecureParserDoesNotRemoveKeyWhenRemoveIsFalse(t *testing.T) {
+	attrs := map[string]SecureValueAttribute{
+		"token":          {Optional: true},
+		"webhook_secret": {Optional: true, APIName: "webhookSecret"},
+	}
+
+	t.Run("remove false alone keeps the key", func(t *testing.T) {
+		secureObj := types.ObjectValueMust(
+			map[string]attr.Type{"webhook_secret": secureValueObjectType()},
+			map[string]attr.Value{"webhook_secret": removeMarker("false")},
+		)
+
+		dst := &secureParserTestObject{}
+		diags := DefaultSecureParser[*secureParserTestObject](context.Background(), secureObj, attrs, dst)
+		require.False(t, diags.HasError())
+		require.NoError(t, applySchemaBasedSecureRemovals(dst, secureObj, attrs))
+		require.NotContains(t, dst.Secure, "webhookSecret")
+	})
+
+	t.Run("remove false with create still sets the value", func(t *testing.T) {
+		secureObj := types.ObjectValueMust(
+			map[string]attr.Type{"webhook_secret": secureValueObjectType()},
+			map[string]attr.Value{"webhook_secret": types.MapValueMust(types.StringType, map[string]attr.Value{
+				"remove": types.StringValue("false"),
+				"create": types.StringValue("secret-789"),
+			})},
+		)
+
+		dst := &secureParserTestObject{}
+		diags := DefaultSecureParser[*secureParserTestObject](context.Background(), secureObj, attrs, dst)
+		require.False(t, diags.HasError())
+		require.False(t, dst.Secure["webhookSecret"].Remove)
+		require.Equal(t, apicommon.NewSecretValue("secret-789"), dst.Secure["webhookSecret"].Create)
+	})
+}
+
+func TestDefaultSecureParserRejectsInvalidRemove(t *testing.T) {
+	attrs := map[string]SecureValueAttribute{"webhook_secret": {Optional: true, APIName: "webhookSecret"}}
+	secureType := map[string]attr.Type{"webhook_secret": secureValueObjectType()}
+
+	tests := map[string]attr.Value{
+		"remove is not true or false": removeMarker("yes"),
+		"remove with create": types.MapValueMust(types.StringType, map[string]attr.Value{
+			"remove": types.StringValue("true"),
+			"create": types.StringValue("secret"),
+		}),
+		"remove with name": types.MapValueMust(types.StringType, map[string]attr.Value{
+			"remove": types.StringValue("true"),
+			"name":   types.StringValue("existing"),
+		}),
+	}
+	for name, value := range tests {
+		t.Run(name, func(t *testing.T) {
+			secureObj := types.ObjectValueMust(secureType, map[string]attr.Value{"webhook_secret": value})
+			diags := DefaultSecureParser[*secureParserTestObject](context.Background(), secureObj, attrs, &secureParserTestObject{})
+			require.True(t, diags.HasError())
+		})
+	}
 }
 
 func TestApplySchemaBasedSecureRemovalsRemovesAllSchemaKeysWhenSecureBlockOmitted(t *testing.T) {

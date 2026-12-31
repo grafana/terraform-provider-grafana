@@ -8,8 +8,10 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	tfresource "github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-framework/types/basetypes"
+	"github.com/hashicorp/terraform-plugin-go/tftypes"
 	"github.com/stretchr/testify/require"
 )
 
@@ -307,4 +309,109 @@ func TestSaveRepositorySpecIncludesWebhookBaseURL(t *testing.T) {
 	})
 	require.False(t, diags.HasError())
 	require.Equal(t, "https://hooks.example.com", webhook.BaseURL.ValueString())
+}
+
+func TestRepositorySecureBlockWithOnlySigningKeyKeepsTokenAndWebhookSecret(t *testing.T) {
+	res, ok := Repository().Resource.(*Resource[*ProvisioningRepository, *ProvisioningRepositoryList])
+	require.True(t, ok)
+	attrs := res.config.Schema.SecureValueAttributes
+
+	secureObj := types.ObjectValueMust(
+		map[string]attr.Type{
+			"token":              secureValueObjectType(),
+			"webhook_secret":     secureValueObjectType(),
+			"commit_signing_key": secureValueObjectType(),
+		},
+		map[string]attr.Value{
+			"token":              types.MapNull(types.StringType),
+			"webhook_secret":     types.MapNull(types.StringType),
+			"commit_signing_key": secureInputObject(types.StringValue("signing-key"), types.StringNull()),
+		},
+	)
+
+	repo := &ProvisioningRepository{}
+	require.NoError(t, applySchemaBasedSecureRemovals(repo, secureObj, attrs))
+	require.True(t, repo.Secure.Token.IsZero())
+	require.True(t, repo.Secure.WebhookSecret.IsZero())
+	require.True(t, repo.Secure.CommitSigningKey.IsZero())
+}
+
+func TestRepositorySecureBlockRemovesWebhookSecretMarkedForRemoval(t *testing.T) {
+	res, ok := Repository().Resource.(*Resource[*ProvisioningRepository, *ProvisioningRepositoryList])
+	require.True(t, ok)
+	attrs := res.config.Schema.SecureValueAttributes
+
+	secureObj := types.ObjectValueMust(
+		map[string]attr.Type{
+			"token":          secureValueObjectType(),
+			"webhook_secret": secureValueObjectType(),
+		},
+		map[string]attr.Value{
+			"token":          secureInputObject(types.StringNull(), types.StringValue("token")),
+			"webhook_secret": removeMarker("true"),
+		},
+	)
+
+	repo := &ProvisioningRepository{}
+	diags := DefaultSecureParser[*ProvisioningRepository](context.Background(), secureObj, attrs, repo)
+	require.False(t, diags.HasError())
+	require.NoError(t, applySchemaBasedSecureRemovals(repo, secureObj, attrs))
+	require.True(t, repo.Secure.WebhookSecret.Remove)
+	require.False(t, repo.Secure.Token.IsZero())
+	require.True(t, repo.Secure.CommitSigningKey.IsZero())
+}
+
+func repositoryRawConfig(secure tftypes.Value) tfsdk.Config {
+	return tfsdk.Config{
+		Raw: tftypes.NewValue(
+			tftypes.Object{AttributeTypes: map[string]tftypes.Type{"secure": secure.Type()}},
+			map[string]tftypes.Value{"secure": secure},
+		),
+	}
+}
+
+func repositoryRawSecureType() tftypes.Object {
+	mapType := tftypes.Map{ElementType: tftypes.String}
+	return tftypes.Object{AttributeTypes: map[string]tftypes.Type{
+		"token":              mapType,
+		"webhook_secret":     mapType,
+		"commit_signing_key": mapType,
+	}}
+}
+
+func TestRepositoryApplySecureValuesRemovesAllKeysWhenSecureBlockIsAbsent(t *testing.T) {
+	res, ok := Repository().Resource.(*Resource[*ProvisioningRepository, *ProvisioningRepositoryList])
+	require.True(t, ok)
+
+	cfg := repositoryRawConfig(tftypes.NewValue(repositoryRawSecureType(), nil))
+
+	repo := &ProvisioningRepository{}
+	diags := res.applySecureValues(context.Background(), cfg, repo, true)
+	require.False(t, diags.HasError())
+	require.True(t, repo.Secure.Token.Remove)
+	require.True(t, repo.Secure.WebhookSecret.Remove)
+	require.True(t, repo.Secure.CommitSigningKey.Remove)
+}
+
+func TestRepositoryApplySecureValuesKeepsKeysLeftOutOfPresentSecureBlock(t *testing.T) {
+	res, ok := Repository().Resource.(*Resource[*ProvisioningRepository, *ProvisioningRepositoryList])
+	require.True(t, ok)
+
+	mapType := tftypes.Map{ElementType: tftypes.String}
+	nullMap := tftypes.NewValue(mapType, nil)
+	cfg := repositoryRawConfig(tftypes.NewValue(repositoryRawSecureType(), map[string]tftypes.Value{
+		"token":          nullMap,
+		"webhook_secret": nullMap,
+		"commit_signing_key": tftypes.NewValue(mapType, map[string]tftypes.Value{
+			"create": tftypes.NewValue(tftypes.String, "signing-key"),
+		}),
+	}))
+
+	repo := &ProvisioningRepository{}
+	diags := res.applySecureValues(context.Background(), cfg, repo, true)
+	require.False(t, diags.HasError())
+	require.True(t, repo.Secure.Token.IsZero())
+	require.True(t, repo.Secure.WebhookSecret.IsZero())
+	require.False(t, repo.Secure.CommitSigningKey.IsZero())
+	require.False(t, repo.Secure.CommitSigningKey.Remove)
 }
