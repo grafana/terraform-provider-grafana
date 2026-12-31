@@ -8,12 +8,13 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
 )
 
+// Keep both tests sequential: they update and delete the same default SCIM configuration.
 func TestAccResourceSCIMConfig_basic(t *testing.T) {
 	testutils.CheckEnterpriseTestsEnabled(t, ">=12.0.0")
 
 	resourceName := "grafana_scim_config.test"
 
-	resource.ParallelTest(t, resource.TestCase{
+	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			{
@@ -55,7 +56,7 @@ func TestAccResourceSCIMConfig_basic(t *testing.T) {
 func TestAccResourceSCIMConfig_import(t *testing.T) {
 	testutils.CheckEnterpriseTestsEnabled(t, ">=12.0.0")
 
-	resource.ParallelTest(t, resource.TestCase{
+	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			{
