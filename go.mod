@@ -15,7 +15,7 @@ require (
 	github.com/grafana/authlib/claims v0.0.0-20250120084028-e3328c576437
 	github.com/grafana/authlib/types v0.0.0-20261219071304-dc464b17feec
 	github.com/grafana/fleet-management-api v1.5.0
-	github.com/grafana/grafana-app-sdk v0.68.2
+	github.com/grafana/grafana-app-sdk v0.68.3
 	github.com/grafana/grafana-asserts-public-clients/go/gcom v0.0.0-20260203142553-433280da6996
 	github.com/grafana/grafana-com-public-clients/go/gcom v0.0.0-20260622091431-7fe3d665bcc0
 	github.com/grafana/grafana-openapi-client-go v0.0.0-20260826175523-1c43014c9904
@@ -136,7 +136,7 @@ require (
 	github.com/google/go-querystring v1.2.0 // indirect
 	github.com/grafana/authlib v0.0.0-20261219071304-dc464b17feec // indirect
 	github.com/grafana/dskit v0.0.0-20260907092321-7585a53bb600 // indirect
-	github.com/grafana/grafana-app-sdk/logging v0.68.2 // indirect
+	github.com/grafana/grafana-app-sdk/logging v0.68.3 // indirect
 	github.com/grafana/grafana-plugin-sdk-go v0.303.3 // indirect
 	github.com/grafana/otel-profiling-go v0.7.0 // indirect
 	github.com/grafana/pyroscope-go/godeltaprof v0.1.12 // indirect
