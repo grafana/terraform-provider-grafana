@@ -296,13 +296,12 @@ func packNotifPolicy(npt *models.Route, data *schema.ResourceData) {
 	data.Set("group_interval", npt.GroupInterval)
 	data.Set("repeat_interval", npt.RepeatInterval)
 
-	if len(npt.Routes) > 0 {
-		policies := make([]any, 0, len(npt.Routes))
-		for _, r := range npt.Routes {
-			policies = append(policies, packSpecificPolicy(r, supportedPolicyTreeDepth))
-		}
-		data.Set("policy", policies)
+	// Set the policies even if there are none. Otherwise, the state keeps policies that were deleted outside of Terraform.
+	policies := make([]any, 0, len(npt.Routes))
+	for _, r := range npt.Routes {
+		policies = append(policies, packSpecificPolicy(r, supportedPolicyTreeDepth))
 	}
+	data.Set("policy", policies)
 }
 
 func packSpecificPolicy(p *models.Route, depth uint) any {
