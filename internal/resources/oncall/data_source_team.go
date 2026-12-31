@@ -42,8 +42,9 @@ func dataSourceTeam() *common.DataSource {
 func dataSourceTeamRead(ctx context.Context, d *schema.ResourceData, client *onCallAPI.Client) diag.Diagnostics {
 	var team *onCallAPI.Team
 
-	// Retry because the team might not be immediately available
-	err := retry.RetryContext(ctx, 1*time.Minute, func() *retry.RetryError {
+	// IRM limits Terraform-triggered team syncs to once per minute per organization.
+	// Allow time for another poll after the cooldown expires.
+	err := retry.RetryContext(ctx, 90*time.Second, func() *retry.RetryError {
 		options := &onCallAPI.ListTeamOptions{}
 		nameData := d.Get("name").(string)
 
