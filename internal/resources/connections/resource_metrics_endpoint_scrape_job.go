@@ -2,6 +2,7 @@ package connections
 
 import (
 	"context"
+	"errors"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/resourcevalidator"
@@ -182,6 +183,10 @@ func (r *resourceMetricsEndpointScrapeJob) Read(ctx context.Context, req resourc
 		dataTF.Name.ValueString(),
 	)
 	if err != nil {
+		if errors.Is(err, connectionsapi.ErrNotFound) {
+			resp.State.RemoveResource(ctx)
+			return
+		}
 		resp.Diagnostics.AddError("failed to get metrics endpoint scrape job", err.Error())
 		return
 	}
