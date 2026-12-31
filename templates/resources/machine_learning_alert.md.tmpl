@@ -24,8 +24,10 @@ This alert uses an outlier detector.
 
 {{ tffile "examples/resources/grafana_machine_learning_alert/outlier_alert.tf" }}
 
+{{ .SchemaMarkdown | trimspace }}
+
 ## Import
 
-Import is supported using the following syntax:
+Import is supported using the following syntax. The import ID must be in the format `/(jobs|outliers)/<jobID>/alerts/<alertID>`:
 
 {{ codefile "shell" "examples/resources/grafana_machine_learning_alert/import.sh" }}
