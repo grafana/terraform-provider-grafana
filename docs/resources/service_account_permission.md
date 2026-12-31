@@ -81,6 +81,8 @@ Optional:
 
 Import is supported using the following syntax:
 
+The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:
+
 ```shell
 terraform import grafana_service_account_permission.name "{{ serviceAccountID }}"
 terraform import grafana_service_account_permission.name "{{ orgID }}:{{ serviceAccountID }}"

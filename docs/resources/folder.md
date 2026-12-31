@@ -60,6 +60,8 @@ resource "grafana_folder" "test_folder_with_uid" {
 
 Import is supported using the following syntax:
 
+The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:
+
 ```shell
 terraform import grafana_folder.name "{{ uid }}"
 terraform import grafana_folder.name "{{ orgID }}:{{ uid }}"

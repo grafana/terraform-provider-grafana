@@ -130,6 +130,8 @@ resource "grafana_asserts_notification_alerts_config" "mysql_galera_not_ready" {
 
 Import is supported using the following syntax:
 
+The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:
+
 ```shell
 terraform import grafana_asserts_notification_alerts_config.name "{{ name }}"
 ```

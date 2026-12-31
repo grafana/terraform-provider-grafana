@@ -64,6 +64,8 @@ resource "grafana_asserts_suppressed_assertions_config" "test_environment_suppre
 
 Import is supported using the following syntax:
 
+The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:
+
 ```shell
 terraform import grafana_asserts_suppressed_assertions_config.name "{{ name }}"
 ```

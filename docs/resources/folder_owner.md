@@ -58,6 +58,8 @@ resource "grafana_folder_owner" "security" {
 
 Import is supported using the following syntax:
 
+The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:
+
 ```shell
 terraform import grafana_folder_owner.name "{{ folderUID }}"
 terraform import grafana_folder_owner.name "{{ orgID }}:{{ folderUID }}"

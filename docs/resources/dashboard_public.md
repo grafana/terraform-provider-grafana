@@ -99,6 +99,8 @@ resource "grafana_dashboard_public" "my_public_dashboard2" {
 
 Import is supported using the following syntax:
 
+The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:
+
 ```shell
 terraform import grafana_dashboard_public.name "{{ dashboardUID }}:{{ publicDashboardUID }}"
 terraform import grafana_dashboard_public.name "{{ orgID }}:{{ dashboardUID }}:{{ publicDashboardUID }}"
