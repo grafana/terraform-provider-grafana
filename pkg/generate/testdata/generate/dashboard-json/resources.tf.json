@@ -1,22 +1,5 @@
 {
   "resource": {
-    "grafana_contact_point": {
-      "email_receiver": [
-        {
-          "disable_provenance": true,
-          "email": [
-            {
-              "addresses": [
-                "\u003cexample@email.com\u003e"
-              ],
-              "disable_resolve_message": false,
-              "single_email": false
-            }
-          ],
-          "name": "email receiver"
-        }
-      ]
-    },
     "grafana_dashboard": {
       "my-dashboard-uid": [
         {
@@ -36,7 +19,7 @@
     "grafana_notification_policy": {
       "policy": [
         {
-          "contact_point": "grafana-default-email",
+          "contact_point": "empty",
           "disable_provenance": true,
           "group_by": [
             "grafana_folder",

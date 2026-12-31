@@ -6,7 +6,7 @@ metadata:
     crossplane.io/external-name: 1:policy
 spec:
   forProvider:
-    contactPoint: grafana-default-email
+    contactPoint: empty
     disableProvenance: true
     groupBy:
     - grafana_folder

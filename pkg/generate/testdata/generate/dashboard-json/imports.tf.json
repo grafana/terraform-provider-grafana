@@ -1,10 +1,6 @@
 {
   "import": [
     {
-      "id": "email receiver",
-      "to": "grafana_contact_point.email_receiver"
-    },
-    {
       "id": "my-dashboard-uid",
       "to": "grafana_dashboard.my-dashboard-uid"
     },

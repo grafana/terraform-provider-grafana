@@ -91,7 +91,8 @@ func (tc *generateTestCase) Run(t *testing.T) {
 }
 
 func TestAccGenerate(t *testing.T) {
-	testutils.CheckEnterpriseTestsEnabled(t, ">=10.0.0, <12.3.5")
+	// The fixtures expect the empty default notification receiver introduced in Grafana 12.4.
+	testutils.CheckEnterpriseTestsEnabled(t, ">=12.4.0")
 
 	// Install Terraform to a temporary directory to avoid reinstalling it for each test case.
 	installDir := t.TempDir()
