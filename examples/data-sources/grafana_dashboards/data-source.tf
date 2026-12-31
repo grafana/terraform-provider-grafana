@@ -67,7 +67,7 @@ data "grafana_dashboards" "limit_one" {
   ]
 }
 
-// The dashboards are not in the default org so this should return an empty list
+// The default org may contain other dashboards, but neither dashboard created above.
 data "grafana_dashboards" "wrong_org" {
   depends_on = [
     grafana_dashboard.data_source_dashboards1,
