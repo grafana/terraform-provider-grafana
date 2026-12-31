@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"reflect"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -103,6 +104,8 @@ type ResourceConfig[T sdkresource.Object] struct {
 	// finalizers finish, which fails (e.g. "Failed to delete organization"). Enable this so
 	// `terraform destroy` only advances once the resource is truly removed.
 	WaitForDeletion bool
+	// ServerManagedSecureKeys returns the secure keys Grafana generates for obj; they are never sent or removed.
+	ServerManagedSecureKeys func(obj T) []string
 }
 
 // ResourceSpecSchema is the Terraform schema for a Grafana resource spec.
@@ -676,8 +679,8 @@ func (r *Resource[T, L]) createModel(
 		return
 	}
 
-	if diag := r.applySecureValues(ctx, cfg, obj, false); diag.HasError() {
-		resp.Diagnostics.Append(diag...)
+	resp.Diagnostics.Append(r.applySecureValues(ctx, cfg, obj, false)...)
+	if resp.Diagnostics.HasError() {
 		return
 	}
 
@@ -862,8 +865,8 @@ func (r *Resource[T, L]) updateModel(
 	}
 
 	if applySecure {
-		if diag := r.applySecureValues(ctx, cfg, obj, true); diag.HasError() {
-			resp.Diagnostics.Append(diag...)
+		resp.Diagnostics.Append(r.applySecureValues(ctx, cfg, obj, true)...)
+		if resp.Diagnostics.HasError() {
 			return
 		}
 	}
@@ -1453,8 +1456,30 @@ func (r *Resource[T, L]) parseSecureValues(ctx context.Context, cfg tfsdk.Config
 	}
 	secureObj = parsedSecureObj
 
+	if serverManaged := r.serverManagedSecureKeys(dst); len(serverManaged) > 0 && !secureObj.IsNull() {
+		values := secureObj.Attributes()
+		for _, key := range serverManaged {
+			if hasSecureValueInput(values[key]) {
+				diags.AddAttributeWarning(
+					path.Root("secure").AtName(key),
+					"Secure value ignored",
+					fmt.Sprintf("Grafana manages `secure.%s` for this resource, so the provider neither sends nor removes it. Remove it from the configuration.", key),
+				)
+			}
+			values[key] = types.MapNull(types.StringType)
+		}
+		secureObj = types.ObjectValueMust(r.secureAttrTypes(), values)
+	}
+
 	diags.Append(r.config.SecureParser(ctx, secureObj, r.config.Schema.SecureValueAttributes, dst)...)
 	return secureObj, diags
+}
+
+func (r *Resource[T, L]) serverManagedSecureKeys(obj T) []string {
+	if r.config.ServerManagedSecureKeys == nil {
+		return nil
+	}
+	return r.config.ServerManagedSecureKeys(obj)
 }
 
 func secureValuesFromRawConfig(raw tftypes.Value, attrs map[string]SecureValueAttribute) (map[string]attr.Value, error) {
@@ -1548,7 +1573,7 @@ func (r *Resource[T, L]) applySecureValues(
 	}
 
 	if reconcileMissingKeys {
-		if err := applySchemaBasedSecureRemovals(dst, secureObj, r.config.Schema.SecureValueAttributes); err != nil {
+		if err := applySchemaBasedSecureRemovals(dst, secureObj, r.config.Schema.SecureValueAttributes, r.serverManagedSecureKeys(dst)); err != nil {
 			diags.AddError("failed to reconcile secure values", err.Error())
 		}
 	}
@@ -2037,11 +2062,14 @@ func hasConfiguredSecureValue(value attr.Value) bool {
 	return false
 }
 
-func applySchemaBasedSecureRemovals[T sdkresource.Object](dst T, secure types.Object, attrs map[string]SecureValueAttribute) error {
+func applySchemaBasedSecureRemovals[T sdkresource.Object](dst T, secure types.Object, attrs map[string]SecureValueAttribute, serverManaged []string) error {
 	configured := configuredSecureAPIKeySet(secure, attrs)
 	removals := make(apicommon.InlineSecureValues)
 
 	for terraformKey, secureAttr := range attrs {
+		if slices.Contains(serverManaged, terraformKey) {
+			continue
+		}
 		apiKey := secureValueAPIName(terraformKey, secureAttr)
 		if _, found := configured[apiKey]; found {
 			continue

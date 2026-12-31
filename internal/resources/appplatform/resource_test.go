@@ -1478,7 +1478,7 @@ func TestApplySchemaBasedSecureRemovalsRemovesMissingKeys(t *testing.T) {
 	err := applySchemaBasedSecureRemovals(dst, secureObj, map[string]SecureValueAttribute{
 		"token":         {Optional: true},
 		"client_secret": {Optional: true, APIName: "clientSecret"},
-	})
+	}, nil)
 	require.NoError(t, err)
 	require.True(t, dst.Secure["token"].Remove)
 	require.Equal(t, apicommon.NewSecretValue("secret-456"), dst.Secure["clientSecret"].Create)
@@ -1494,8 +1494,23 @@ func TestApplySchemaBasedSecureRemovalsRemovesAllSchemaKeysWhenSecureBlockOmitte
 	err := applySchemaBasedSecureRemovals(dst, secureObj, map[string]SecureValueAttribute{
 		"token":         {Optional: true},
 		"client_secret": {Optional: true, APIName: "clientSecret"},
-	})
+	}, nil)
 	require.NoError(t, err)
 	require.True(t, dst.Secure["token"].Remove)
 	require.True(t, dst.Secure["clientSecret"].Remove)
+}
+
+func TestApplySchemaBasedSecureRemovalsSkipsServerManagedKeys(t *testing.T) {
+	dst := &secureParserTestObject{}
+	secureObj := types.ObjectNull(map[string]attr.Type{
+		"token":          secureValueObjectType(),
+		"webhook_secret": secureValueObjectType(),
+	})
+
+	err := applySchemaBasedSecureRemovals(dst, secureObj, map[string]SecureValueAttribute{
+		"token":          {Optional: true},
+		"webhook_secret": {Optional: true, APIName: "webhookSecret"},
+	}, []string{"webhook_secret"})
+	require.NoError(t, err)
+	require.Equal(t, apicommon.InlineSecureValues{"token": {Remove: true}}, dst.Secure)
 }

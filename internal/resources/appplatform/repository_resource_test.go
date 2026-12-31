@@ -5,11 +5,14 @@ import (
 	"testing"
 
 	provisioningv0alpha1 "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
+	apicommon "github.com/grafana/grafana/pkg/apimachinery/apis/common/v0alpha1"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	tfresource "github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-framework/types/basetypes"
+	"github.com/hashicorp/terraform-plugin-go/tftypes"
 	"github.com/stretchr/testify/require"
 )
 
@@ -307,4 +310,128 @@ func TestSaveRepositorySpecIncludesWebhookBaseURL(t *testing.T) {
 	})
 	require.False(t, diags.HasError())
 	require.Equal(t, "https://hooks.example.com", webhook.BaseURL.ValueString())
+}
+
+func secureRawConfig(keys []string, values map[string]map[string]string) tfsdk.Config {
+	mapType := tftypes.Map{ElementType: tftypes.String}
+	attrTypes := make(map[string]tftypes.Type, len(keys))
+	for _, key := range keys {
+		attrTypes[key] = mapType
+	}
+	secureType := tftypes.Object{AttributeTypes: attrTypes}
+
+	secure := tftypes.NewValue(secureType, nil)
+	if values != nil {
+		fields := make(map[string]tftypes.Value, len(keys))
+		for _, key := range keys {
+			field, ok := values[key]
+			if !ok {
+				fields[key] = tftypes.NewValue(mapType, nil)
+				continue
+			}
+			elems := make(map[string]tftypes.Value, len(field))
+			for k, v := range field {
+				elems[k] = tftypes.NewValue(tftypes.String, v)
+			}
+			fields[key] = tftypes.NewValue(mapType, elems)
+		}
+		secure = tftypes.NewValue(secureType, fields)
+	}
+
+	return tfsdk.Config{Raw: tftypes.NewValue(
+		tftypes.Object{AttributeTypes: map[string]tftypes.Type{"secure": secureType}},
+		map[string]tftypes.Value{"secure": secure},
+	)}
+}
+
+func TestRepositoryApplySecureValues(t *testing.T) {
+	res, ok := Repository().Resource.(*Resource[*ProvisioningRepository, *ProvisioningRepositoryList])
+	require.True(t, ok)
+	keys := []string{"token", "webhook_secret", "commit_signing_key"}
+	connection := &provisioningv0alpha1.ConnectionInfo{Name: "github-app"}
+
+	tests := []struct {
+		name        string
+		secure      map[string]map[string]string
+		connection  *provisioningv0alpha1.ConnectionInfo
+		create      bool
+		want        provisioningv0alpha1.SecureValues
+		wantWarning bool
+	}{
+		{
+			name: "absent block removes the user keys only",
+			want: provisioningv0alpha1.SecureValues{
+				Token:            apicommon.InlineSecureValue{Remove: true},
+				CommitSigningKey: apicommon.InlineSecureValue{Remove: true},
+			},
+		},
+		{
+			name:   "left out user key is removed",
+			secure: map[string]map[string]string{"commit_signing_key": {"create": "key"}},
+			want: provisioningv0alpha1.SecureValues{
+				Token:            apicommon.InlineSecureValue{Remove: true},
+				CommitSigningKey: apicommon.InlineSecureValue{Create: apicommon.NewSecretValue("key")},
+			},
+		},
+		{
+			name:   "webhook secret is never sent",
+			secure: map[string]map[string]string{"token": {"create": "token"}, "webhook_secret": {"create": "hook"}},
+			want: provisioningv0alpha1.SecureValues{
+				Token:            apicommon.InlineSecureValue{Create: apicommon.NewSecretValue("token")},
+				CommitSigningKey: apicommon.InlineSecureValue{Remove: true},
+			},
+			wantWarning: true,
+		},
+		{
+			name:       "connection keeps the token when the block is absent",
+			connection: connection,
+			want:       provisioningv0alpha1.SecureValues{CommitSigningKey: apicommon.InlineSecureValue{Remove: true}},
+		},
+		{
+			name:        "connection ignores a configured token",
+			secure:      map[string]map[string]string{"token": {"create": "token"}, "commit_signing_key": {"name": "key"}},
+			connection:  connection,
+			want:        provisioningv0alpha1.SecureValues{CommitSigningKey: apicommon.InlineSecureValue{Name: "key"}},
+			wantWarning: true,
+		},
+		{
+			name:        "create with a connection does not send the token",
+			secure:      map[string]map[string]string{"token": {"create": "token"}},
+			connection:  connection,
+			create:      true,
+			wantWarning: true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			repo := &ProvisioningRepository{}
+			repo.Spec.Connection = tt.connection
+			diags := res.applySecureValues(context.Background(), secureRawConfig(keys, tt.secure), repo, !tt.create)
+			require.False(t, diags.HasError(), "%v", diags)
+			require.Equal(t, tt.wantWarning, diags.WarningsCount() > 0)
+			require.Equal(t, tt.want, repo.Secure)
+		})
+	}
+}
+
+func TestConnectionApplySecureValuesNeverTouchesToken(t *testing.T) {
+	res, ok := Connection().Resource.(*Resource[*ProvisioningConnection, *ProvisioningConnectionList])
+	require.True(t, ok)
+	keys := []string{"private_key", "token"}
+
+	t.Run("absent block removes the private key only", func(t *testing.T) {
+		conn := &ProvisioningConnection{}
+		diags := res.applySecureValues(context.Background(), secureRawConfig(keys, nil), conn, true)
+		require.False(t, diags.HasError(), "%v", diags)
+		require.Equal(t, provisioningv0alpha1.ConnectionSecure{PrivateKey: apicommon.InlineSecureValue{Remove: true}}, conn.Secure)
+	})
+
+	t.Run("configured token is ignored", func(t *testing.T) {
+		conn := &ProvisioningConnection{}
+		secure := map[string]map[string]string{"private_key": {"create": "key"}, "token": {"create": "token"}}
+		diags := res.applySecureValues(context.Background(), secureRawConfig(keys, secure), conn, true)
+		require.False(t, diags.HasError(), "%v", diags)
+		require.Equal(t, 1, diags.WarningsCount())
+		require.Equal(t, provisioningv0alpha1.ConnectionSecure{PrivateKey: apicommon.InlineSecureValue{Create: apicommon.NewSecretValue("key")}}, conn.Secure)
+	})
 }

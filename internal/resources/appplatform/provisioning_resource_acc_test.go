@@ -182,16 +182,15 @@ func TestAccProvisioningConnection_secureRotation(t *testing.T) {
 	})
 }
 
-// A user creates a Git Sync repository with inline token/webhook secrets, then
-// later edits ordinary fields like title, description, or path. The repository
-// should update in place without rotating any of the existing secure references.
+// A user creates a Git Sync repository with an inline token, then later edits
+// ordinary fields like title, description, or path. The repository should update
+// in place without rotating the existing token reference.
 func TestAccProvisioningRepository_basic(t *testing.T) {
 	testutils.CheckOSSTestsEnabled(t, ">=13.0.0")
 	waitForProvisioningAPI(t)
 
 	uid := "git-sync-repo-basic-" + strings.ToLower(acctest.RandString(8))
 	token := acctest.RandString(24)
-	webhookSecret := acctest.RandString(24)
 	titleV1 := "Acceptance Git Sync repository"
 	titleV2 := "Acceptance Git Sync repository updated"
 	descriptionV1 := "Acceptance test repository"
@@ -201,14 +200,13 @@ func TestAccProvisioningRepository_basic(t *testing.T) {
 	webhookBaseURLV1 := "https://hooks-v1.example.com"
 	webhookBaseURLV2 := "https://hooks-v2.example.com"
 	var tokenNameV1 string
-	var webhookSecretNameV1 string
 
 	terraformresource.Test(t, terraformresource.TestCase{
 		ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
 		CheckDestroy:             testAccCheckProvisioningRepositoryDestroy,
 		Steps: []terraformresource.TestStep{
 			{
-				Config: testAccProvisioningRepositoryConfig(uid, titleV1, descriptionV1, pathV1, token, webhookSecret, webhookBaseURLV1, 1),
+				Config: testAccProvisioningRepositoryConfig(uid, titleV1, descriptionV1, pathV1, token, webhookBaseURLV1, 1),
 				Check: terraformresource.ComposeTestCheckFunc(
 					terraformresource.TestCheckResourceAttr(provisioningRepositoryResourceName, "metadata.uid", uid),
 					terraformresource.TestCheckResourceAttr(provisioningRepositoryResourceName, "spec.title", titleV1),
@@ -222,9 +220,6 @@ func TestAccProvisioningRepository_basic(t *testing.T) {
 						if repo.Secure.Token.Name == "" {
 							return fmt.Errorf("expected token secure reference to be populated")
 						}
-						if repo.Secure.WebhookSecret.Name == "" {
-							return fmt.Errorf("expected webhook secret secure reference to be populated")
-						}
 						if repo.Spec.Webhook == nil {
 							return fmt.Errorf("expected webhook configuration to be populated")
 						}
@@ -232,13 +227,12 @@ func TestAccProvisioningRepository_basic(t *testing.T) {
 							return fmt.Errorf("expected webhook base URL %q, got %q", webhookBaseURLV1, repo.Spec.Webhook.BaseURL)
 						}
 						tokenNameV1 = repo.Secure.Token.Name
-						webhookSecretNameV1 = repo.Secure.WebhookSecret.Name
 						return nil
 					}),
 				),
 			},
 			{
-				Config: testAccProvisioningRepositoryConfig(uid, titleV2, descriptionV2, pathV2, token, webhookSecret, webhookBaseURLV2, 1),
+				Config: testAccProvisioningRepositoryConfig(uid, titleV2, descriptionV2, pathV2, token, webhookBaseURLV2, 1),
 				Check: terraformresource.ComposeTestCheckFunc(
 					terraformresource.TestCheckResourceAttr(provisioningRepositoryResourceName, "spec.title", titleV2),
 					terraformresource.TestCheckResourceAttr(provisioningRepositoryResourceName, "spec.description", descriptionV2),
@@ -246,20 +240,11 @@ func TestAccProvisioningRepository_basic(t *testing.T) {
 					terraformresource.TestCheckResourceAttr(provisioningRepositoryResourceName, "spec.webhook.base_url", webhookBaseURLV2),
 					terraformresource.TestCheckResourceAttr(provisioningRepositoryResourceName, "secure_version", "1"),
 					testAccProvisioningRepositoryEventually(provisioningRepositoryResourceName, func(repo *appplatform.ProvisioningRepository) error {
-						if tokenNameV1 == "" || webhookSecretNameV1 == "" {
-							return fmt.Errorf("missing baseline secure references from initial apply")
-						}
-						if repo.Secure.Token.Name == "" {
-							return fmt.Errorf("expected token secure reference to remain populated after spec update")
-						}
-						if repo.Secure.WebhookSecret.Name == "" {
-							return fmt.Errorf("expected webhook secret secure reference to remain populated after spec update")
+						if tokenNameV1 == "" {
+							return fmt.Errorf("missing baseline token reference from initial apply")
 						}
 						if repo.Secure.Token.Name != tokenNameV1 {
 							return fmt.Errorf("expected token secure reference to remain unchanged after spec update, got %q", repo.Secure.Token.Name)
-						}
-						if repo.Secure.WebhookSecret.Name != webhookSecretNameV1 {
-							return fmt.Errorf("expected webhook secret secure reference to remain unchanged after spec update, got %q", repo.Secure.WebhookSecret.Name)
 						}
 						if repo.Spec.Webhook == nil {
 							return fmt.Errorf("expected webhook configuration to remain populated after spec update")
@@ -288,9 +273,8 @@ func TestAccProvisioningRepository_basic(t *testing.T) {
 	})
 }
 
-// A user rotates the repository token and webhook secret and bumps secure_version
-// on purpose. Terraform should resend the secure values and Grafana should store
-// fresh secure references for both secrets.
+// A user rotates the repository token and bumps secure_version on purpose.
+// Terraform should resend the token and Grafana should store a fresh reference.
 func TestAccProvisioningRepository_secureRotation(t *testing.T) {
 	testutils.CheckOSSTestsEnabled(t, ">=13.0.0")
 	waitForProvisioningAPI(t)
@@ -298,52 +282,38 @@ func TestAccProvisioningRepository_secureRotation(t *testing.T) {
 	uid := "git-sync-repo-rotate-" + strings.ToLower(acctest.RandString(8))
 	tokenV1 := acctest.RandString(24)
 	tokenV2 := acctest.RandString(24)
-	webhookSecretV1 := acctest.RandString(24)
-	webhookSecretV2 := acctest.RandString(24)
-
 	var tokenNameV1 string
-	var webhookSecretNameV1 string
 
 	terraformresource.Test(t, terraformresource.TestCase{
 		ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
 		CheckDestroy:             testAccCheckProvisioningRepositoryDestroy,
 		Steps: []terraformresource.TestStep{
 			{
-				Config: testAccProvisioningRepositoryConfig(uid, "Acceptance Git Sync repository", "Acceptance test repository", "examples", tokenV1, webhookSecretV1, "", 1),
+				Config: testAccProvisioningRepositoryConfig(uid, "Acceptance Git Sync repository", "Acceptance test repository", "examples", tokenV1, "", 1),
 				Check: terraformresource.ComposeTestCheckFunc(
 					terraformresource.TestCheckResourceAttr(provisioningRepositoryResourceName, "secure_version", "1"),
 					testAccProvisioningRepositoryEventually(provisioningRepositoryResourceName, func(repo *appplatform.ProvisioningRepository) error {
 						if repo.Secure.Token.Name == "" {
 							return fmt.Errorf("expected token secure reference to be populated")
 						}
-						if repo.Secure.WebhookSecret.Name == "" {
-							return fmt.Errorf("expected webhook secret secure reference to be populated")
-						}
 						tokenNameV1 = repo.Secure.Token.Name
-						webhookSecretNameV1 = repo.Secure.WebhookSecret.Name
 						return nil
 					}),
 				),
 			},
 			{
-				Config: testAccProvisioningRepositoryConfig(uid, "Acceptance Git Sync repository", "Acceptance test repository", "examples", tokenV2, webhookSecretV2, "", 2),
+				Config: testAccProvisioningRepositoryConfig(uid, "Acceptance Git Sync repository", "Acceptance test repository", "examples", tokenV2, "", 2),
 				Check: terraformresource.ComposeTestCheckFunc(
 					terraformresource.TestCheckResourceAttr(provisioningRepositoryResourceName, "secure_version", "2"),
 					testAccProvisioningRepositoryEventually(provisioningRepositoryResourceName, func(repo *appplatform.ProvisioningRepository) error {
-						if tokenNameV1 == "" || webhookSecretNameV1 == "" {
-							return fmt.Errorf("missing baseline secure references from initial apply")
+						if tokenNameV1 == "" {
+							return fmt.Errorf("missing baseline token reference from initial apply")
 						}
 						if repo.Secure.Token.Name == "" {
 							return fmt.Errorf("expected rotated token secure reference to be populated")
 						}
-						if repo.Secure.WebhookSecret.Name == "" {
-							return fmt.Errorf("expected rotated webhook secret secure reference to be populated")
-						}
 						if repo.Secure.Token.Name == tokenNameV1 {
 							return fmt.Errorf("expected token secure reference to rotate, still %q", repo.Secure.Token.Name)
-						}
-						if repo.Secure.WebhookSecret.Name == webhookSecretNameV1 {
-							return fmt.Errorf("expected webhook secret secure reference to rotate, still %q", repo.Secure.WebhookSecret.Name)
 						}
 						return nil
 					}),
@@ -353,10 +323,8 @@ func TestAccProvisioningRepository_secureRotation(t *testing.T) {
 	})
 }
 
-// A user changes the secure inputs in configuration but forgets to bump
-// secure_version. From their point of view this should be a no-op: Terraform
-// should not resend the changed secrets, so the repository should keep pointing
-// at the same stored secure references.
+// A user changes the token in configuration but forgets to bump secure_version.
+// Terraform should not resend it, so the token reference stays the same.
 func TestAccProvisioningRepository_secureChangeIgnoredWithoutVersionChange(t *testing.T) {
 	testutils.CheckOSSTestsEnabled(t, ">=13.0.0")
 	waitForProvisioningAPI(t)
@@ -364,52 +332,35 @@ func TestAccProvisioningRepository_secureChangeIgnoredWithoutVersionChange(t *te
 	uid := "git-sync-repo-same-version-" + strings.ToLower(acctest.RandString(8))
 	tokenV1 := acctest.RandString(24)
 	tokenV2 := acctest.RandString(24)
-	webhookSecretV1 := acctest.RandString(24)
-	webhookSecretV2 := acctest.RandString(24)
-
 	var tokenNameV1 string
-	var webhookSecretNameV1 string
 
 	terraformresource.Test(t, terraformresource.TestCase{
 		ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
 		CheckDestroy:             testAccCheckProvisioningRepositoryDestroy,
 		Steps: []terraformresource.TestStep{
 			{
-				Config: testAccProvisioningRepositoryConfig(uid, "Acceptance Git Sync repository", "Acceptance test repository", "examples", tokenV1, webhookSecretV1, "", 1),
+				Config: testAccProvisioningRepositoryConfig(uid, "Acceptance Git Sync repository", "Acceptance test repository", "examples", tokenV1, "", 1),
 				Check: terraformresource.ComposeTestCheckFunc(
 					terraformresource.TestCheckResourceAttr(provisioningRepositoryResourceName, "secure_version", "1"),
 					testAccProvisioningRepositoryEventually(provisioningRepositoryResourceName, func(repo *appplatform.ProvisioningRepository) error {
 						if repo.Secure.Token.Name == "" {
 							return fmt.Errorf("expected baseline token secure reference to be populated")
 						}
-						if repo.Secure.WebhookSecret.Name == "" {
-							return fmt.Errorf("expected baseline webhook secret secure reference to be populated")
-						}
 						tokenNameV1 = repo.Secure.Token.Name
-						webhookSecretNameV1 = repo.Secure.WebhookSecret.Name
 						return nil
 					}),
 				),
 			},
 			{
-				Config: testAccProvisioningRepositoryConfig(uid, "Acceptance Git Sync repository", "Acceptance test repository", "examples", tokenV2, webhookSecretV2, "", 1),
+				Config: testAccProvisioningRepositoryConfig(uid, "Acceptance Git Sync repository", "Acceptance test repository", "examples", tokenV2, "", 1),
 				Check: terraformresource.ComposeTestCheckFunc(
 					terraformresource.TestCheckResourceAttr(provisioningRepositoryResourceName, "secure_version", "1"),
 					testAccProvisioningRepositoryEventually(provisioningRepositoryResourceName, func(repo *appplatform.ProvisioningRepository) error {
-						if tokenNameV1 == "" || webhookSecretNameV1 == "" {
-							return fmt.Errorf("missing baseline secure references from initial apply")
-						}
-						if repo.Secure.Token.Name == "" {
-							return fmt.Errorf("expected token secure reference to remain populated")
-						}
-						if repo.Secure.WebhookSecret.Name == "" {
-							return fmt.Errorf("expected webhook secret secure reference to remain populated")
+						if tokenNameV1 == "" {
+							return fmt.Errorf("missing baseline token reference from initial apply")
 						}
 						if repo.Secure.Token.Name != tokenNameV1 {
 							return fmt.Errorf("expected token secure reference to remain unchanged without secure_version bump, got %q", repo.Secure.Token.Name)
-						}
-						if repo.Secure.WebhookSecret.Name != webhookSecretNameV1 {
-							return fmt.Errorf("expected webhook secret secure reference to remain unchanged without secure_version bump, got %q", repo.Secure.WebhookSecret.Name)
 						}
 						return nil
 					}),
@@ -419,53 +370,81 @@ func TestAccProvisioningRepository_secureChangeIgnoredWithoutVersionChange(t *te
 	})
 }
 
-// A user removes only the webhook secret from an existing repository while keeping
-// the token and bumping secure_version. Grafana should delete the webhook secret
-// reference but keep the repository otherwise valid and still authenticated.
+// A user drops the commit signing key from the secure block and bumps
+// secure_version. The provider removes the signing key and keeps the token.
 func TestAccProvisioningRepository_secureRemoval(t *testing.T) {
 	testutils.CheckOSSTestsEnabled(t, ">=13.0.0")
 	waitForProvisioningAPI(t)
 
 	uid := "git-sync-repo-remove-" + strings.ToLower(acctest.RandString(8))
 	token := acctest.RandString(24)
-	webhookSecret := acctest.RandString(24)
+	withSigningKey := fmt.Sprintf(`
+  secure {
+    token = {
+      create = %q
+    }
+    commit_signing_key = {
+      create = %q
+    }
+  }`, token, acctest.RandString(24))
 
 	terraformresource.Test(t, terraformresource.TestCase{
 		ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
 		CheckDestroy:             testAccCheckProvisioningRepositoryDestroy,
 		Steps: []terraformresource.TestStep{
 			{
-				Config: testAccProvisioningRepositoryConfig(uid, "Acceptance Git Sync repository", "Acceptance test repository", "examples", token, webhookSecret, "", 1),
+				Config: testAccProvisioningRepositoryConfigWithSecureBlock(uid, "Acceptance Git Sync repository", "Acceptance test repository", "examples", "", withSigningKey, 1),
+				Check: testAccProvisioningRepositoryEventually(provisioningRepositoryResourceName, func(repo *appplatform.ProvisioningRepository) error {
+					if repo.Secure.Token.Name == "" || repo.Secure.CommitSigningKey.Name == "" {
+						return fmt.Errorf("expected token and commit signing key references to be populated")
+					}
+					return nil
+				}),
+			},
+			{
+				Config: testAccProvisioningRepositoryConfig(uid, "Acceptance Git Sync repository", "Acceptance test repository", "examples", token, "", 2),
 				Check: terraformresource.ComposeTestCheckFunc(
-					terraformresource.TestCheckResourceAttr(provisioningRepositoryResourceName, "secure_version", "1"),
+					terraformresource.TestCheckResourceAttr(provisioningRepositoryResourceName, "secure_version", "2"),
 					testAccProvisioningRepositoryEventually(provisioningRepositoryResourceName, func(repo *appplatform.ProvisioningRepository) error {
 						if repo.Secure.Token.Name == "" {
-							return fmt.Errorf("expected token secure reference to be populated")
+							return fmt.Errorf("expected token secure reference to remain populated")
 						}
-						if repo.Secure.WebhookSecret.Name == "" {
-							return fmt.Errorf("expected webhook secret secure reference to be populated")
+						if repo.Secure.CommitSigningKey.Name != "" {
+							return fmt.Errorf("expected commit signing key reference to be removed, got %q", repo.Secure.CommitSigningKey.Name)
 						}
 						return nil
 					}),
 				),
 			},
+		},
+	})
+}
+
+// A repository that uses a connection gets its token from Grafana, so the
+// provider ignores a configured token instead of overwriting or removing it.
+func TestAccProvisioningRepository_tokenIgnoredWithConnection(t *testing.T) {
+	testutils.CheckOSSTestsEnabled(t, ">=13.0.0")
+	waitForProvisioningAPI(t)
+
+	connectionUID := "git-sync-conn-token-" + strings.ToLower(acctest.RandString(8))
+	repositoryUID := "git-sync-repo-conn-token-" + strings.ToLower(acctest.RandString(8))
+	keyV1 := provisioningFixturePath(t, "github-app-private-key-v1.pem")
+	secureBlock := fmt.Sprintf(`
+  secure {
+    token = {
+      create = %q
+    }
+  }
+
+  secure_version = 1`, acctest.RandString(24))
+
+	terraformresource.Test(t, terraformresource.TestCase{
+		ProtoV6ProviderFactories: testutils.ProtoV6ProviderFactories,
+		CheckDestroy:             testAccCheckProvisioningConnectionAndRepositoryDestroy,
+		Steps: []terraformresource.TestStep{
 			{
-				Config: testAccProvisioningRepositoryConfig(uid, "Acceptance Git Sync repository", "Acceptance test repository", "examples", token, "", "", 2),
-				Check: terraformresource.ComposeTestCheckFunc(
-					terraformresource.TestCheckResourceAttr(provisioningRepositoryResourceName, "secure_version", "2"),
-					testAccProvisioningRepositoryEventually(provisioningRepositoryResourceName, func(repo *appplatform.ProvisioningRepository) error {
-						// secure_version bumps intentionally re-apply configured secure values, so
-						// the surviving token reference may rotate even though only webhook_secret
-						// was removed in config.
-						if repo.Secure.Token.Name == "" {
-							return fmt.Errorf("expected token secure reference to remain populated")
-						}
-						if repo.Secure.WebhookSecret.Name != "" {
-							return fmt.Errorf("expected webhook secret secure reference to be removed, got %q", repo.Secure.WebhookSecret.Name)
-						}
-						return nil
-					}),
-				),
+				Config: testAccProvisioningRepositoryViaConnectionConfigWithSecure(connectionUID, repositoryUID, keyV1, secureBlock),
+				Check:  terraformresource.TestCheckResourceAttr(provisioningRepositoryResourceName, "spec.connection.name", connectionUID),
 			},
 		},
 	})
@@ -618,21 +597,18 @@ func TestAccProvisioningRepository_missingSecureVersion(t *testing.T) {
 	})
 }
 
-func testAccProvisioningRepositoryConfig(uid, title, description, path, token, webhookSecret, webhookBaseURL string, secureVersion int) string {
+func testAccProvisioningRepositoryConfig(uid, title, description, path, token, webhookBaseURL string, secureVersion int) string {
 	secureBlock := fmt.Sprintf(`
   secure {
     token = {
       create = %q
-    }`, token)
-	if webhookSecret != "" {
-		secureBlock += fmt.Sprintf(`
-    webhook_secret = {
-      create = %q
-    }`, webhookSecret)
-	}
-	secureBlock += `
-  }`
+    }
+  }`, token)
 
+	return testAccProvisioningRepositoryConfigWithSecureBlock(uid, title, description, path, webhookBaseURL, secureBlock, secureVersion)
+}
+
+func testAccProvisioningRepositoryConfigWithSecureBlock(uid, title, description, path, webhookBaseURL, secureBlock string, secureVersion int) string {
 	webhookBlock := ""
 	if webhookBaseURL != "" {
 		webhookBlock = fmt.Sprintf(`
@@ -676,6 +652,10 @@ resource "grafana_apps_provisioning_repository_v0alpha1" "test" {
 }
 
 func testAccProvisioningRepositoryViaConnectionConfig(connectionUID, repositoryUID, privateKeyPath string) string {
+	return testAccProvisioningRepositoryViaConnectionConfigWithSecure(connectionUID, repositoryUID, privateKeyPath, "")
+}
+
+func testAccProvisioningRepositoryViaConnectionConfigWithSecure(connectionUID, repositoryUID, privateKeyPath, secureBlock string) string {
 	return fmt.Sprintf(`
 %s
 resource "grafana_apps_provisioning_repository_v0alpha1" "test" {
@@ -708,8 +688,9 @@ resource "grafana_apps_provisioning_repository_v0alpha1" "test" {
       name = "%s"
     }
   }
+%s
 }
-`, testAccProvisioningConnectionResource("github_app", connectionUID, "Referenced GitHub App connection", "", privateKeyPath, 1), repositoryUID, connectionUID)
+`, testAccProvisioningConnectionResource("github_app", connectionUID, "Referenced GitHub App connection", "", privateKeyPath, 1), repositoryUID, connectionUID, secureBlock)
 }
 
 func testAccProvisioningReferencedConnectionConfig(connectionUID, privateKeyPath string) string {
