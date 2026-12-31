@@ -183,7 +183,8 @@ resource "grafana_apps_rules_recordingrule_v1beta1" "test" {
           from = "600s"
           to   = "0s"
         }
-        source = true
+        query_type = null
+        source     = true
       }
       "B" = {
         model = jsonencode({
