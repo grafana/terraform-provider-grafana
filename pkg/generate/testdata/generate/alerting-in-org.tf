@@ -14,6 +14,13 @@ resource "grafana_notification_policy" "test" {
   org_id        = grafana_organization.test.id
   contact_point = grafana_contact_point.test.name
   group_by      = ["..."]
+
+  # Reset the policy before other deletes update the same Alertmanager config.
+  # Grafana < 13.3 can silently lose a conflicting reset (grafana/grafana#134693).
+  depends_on = [
+    grafana_mute_timing.my_mute_timing,
+    grafana_message_template.my_template,
+  ]
 }
 
 resource "grafana_mute_timing" "my_mute_timing" {
