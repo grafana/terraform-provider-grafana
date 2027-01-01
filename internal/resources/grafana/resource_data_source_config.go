@@ -55,6 +55,8 @@ func resourceDataSourceConfig() *common.Resource {
 func UpdateDataSourceConfig(ctx context.Context, d *schema.ResourceData, meta any) diag.Diagnostics {
 	client, _ := OAPIClientFromNewOrgResource(meta, d)
 	if diag := updateGrafanaDataSourceConfig(d, d.Get("uid").(string), client); diag.HasError() {
+		// Keep the old state, so that the next plan still shows removed secrets.
+		d.Partial(!d.IsNewResource())
 		return diag
 	}
 	return ReadDataSourceConfig(ctx, d, meta)
