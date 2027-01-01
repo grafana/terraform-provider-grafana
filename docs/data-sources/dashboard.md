@@ -40,13 +40,14 @@ data "grafana_dashboard" "from_uid" {
 
 ### Optional
 
+- `api_version` (String) The dashboard API version to read the dashboard in, such as `v2`. Set this for dashboards that use tabs or other features of the v2 schema: the classic model, which is returned by default, can't represent them. When set, `config_json` has the Kubernetes-style shape (`apiVersion`, `kind`, `metadata` and `spec`), which the `grafana_dashboard` resource accepts on Grafana 13 and later. The Grafana instance must serve the given version.
 - `dashboard_id` (Number) The numerical ID of the Grafana dashboard. Specify either this or `uid`. Defaults to `-1`.
 - `org_id` (String) The Organization ID. If not set, the Org ID defined in the provider block will be used.
 - `uid` (String) The uid of the Grafana dashboard. Specify either this or `dashboard_id`. Defaults to ``.
 
 ### Read-Only
 
-- `config_json` (String) The complete dashboard model JSON.
+- `config_json` (String) The complete dashboard model JSON. Its shape depends on `api_version`.
 - `folder_uid` (String) The UID of the folder where the Grafana dashboard is found.
 - `id` (String) The ID of this resource.
 - `is_starred` (Boolean) Whether or not the Grafana dashboard is starred. Starred Dashboards will show up on your own Home Dashboard by default, and are a convenient way to mark Dashboards that you’re interested in.
