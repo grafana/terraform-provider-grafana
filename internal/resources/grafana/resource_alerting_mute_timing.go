@@ -43,10 +43,11 @@ This resource requires Grafana 9.1.0 or later.
 		Schema: map[string]*schema.Schema{
 			"org_id": orgIDAttribute(),
 			"name": {
-				Type:        schema.TypeString,
-				Required:    true,
-				ForceNew:    true,
-				Description: "The name of the mute timing.",
+				Type:         schema.TypeString,
+				Required:     true,
+				ForceNew:     true,
+				ValidateFunc: validateMuteTimingName,
+				Description:  "The name of the mute timing.",
 			},
 			"disable_provenance": {
 				Type:        schema.TypeBool,
@@ -161,6 +162,23 @@ func listMuteTimings(ctx context.Context, client *goapi.GrafanaHTTPAPI, orgID in
 	}
 
 	return ids, nil
+}
+
+func validateMuteTimingName(v any, k string) (warnings []string, errors []error) {
+	name, ok := v.(string)
+	if !ok {
+		errors = append(errors, fmt.Errorf("expected type of %s to be string", k))
+		return warnings, errors
+	}
+	if strings.HasPrefix(name, "/") {
+		warnings = append(warnings, fmt.Sprintf(
+			"%s %q starts with '/': on Grafana Cloud or behind URL-normalizing reverse proxies, "+
+				"mute timing names with a leading slash can become orphaned because path-based API "+
+				"lookups collapse '//'. Consider renaming it or migrating to grafana_apps_notifications_timeinterval_v1beta1.",
+			k, name,
+		))
+	}
+	return warnings, errors
 }
 
 func readMuteTiming(ctx context.Context, data *schema.ResourceData, meta any) diag.Diagnostics {
