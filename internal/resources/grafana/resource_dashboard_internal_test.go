@@ -16,8 +16,10 @@ import (
 	"github.com/go-openapi/strfmt"
 	goapi "github.com/grafana/grafana-openapi-client-go/client"
 	"github.com/grafana/terraform-provider-grafana/v5/internal/common"
+	"github.com/hashicorp/go-cty/cty"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
+	"github.com/hashicorp/terraform-plugin-sdk/v2/terraform"
 	"github.com/stretchr/testify/require"
 )
 
@@ -118,6 +120,93 @@ func TestPreferredDashboardAPIVersion(t *testing.T) {
 	t.Run("returns empty for sha256 config", func(t *testing.T) {
 		if got := preferredDashboardAPIVersion("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"); got != "" {
 			t.Fatalf("expected empty version for sha256 state, got %q", got)
+		}
+	})
+}
+
+// Regression test for https://github.com/grafana/terraform-provider-grafana/issues/2967
+func TestMakeDashboardUsesRawConfig(t *testing.T) {
+	configuredJSON := `{"title":"test dashboard","uid":"test-dashboard","panels":[{"id":7,"type":"text"},{"id":42,"type":"text"}]}`
+	stateJSON := NormalizeDashboardConfigJSON(configuredJSON)
+
+	newResourceData := func(t *testing.T, stateConfigJSON string, rawConfigJSON cty.Value) *schema.ResourceData {
+		t.Helper()
+		rawConfig := cty.NullVal(cty.Object(map[string]cty.Type{"config_json": cty.String, "folder": cty.String}))
+		if rawConfigJSON != cty.NilVal {
+			rawConfig = cty.ObjectVal(map[string]cty.Value{
+				"config_json": rawConfigJSON,
+				"folder":      cty.StringVal("new-folder"),
+			})
+		}
+		return resourceDashboard().Schema.Data(&terraform.InstanceState{
+			ID: "1:test-dashboard",
+			Attributes: map[string]string{
+				"config_json": stateConfigJSON,
+				"folder":      "new-folder",
+			},
+			RawConfig: rawConfig,
+		})
+	}
+
+	panelIDs := func(t *testing.T, d *schema.ResourceData) []any {
+		t.Helper()
+		dashboard, err := makeDashboard(d)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if dashboard.FolderUID != "new-folder" {
+			t.Fatalf("expected folder UID new-folder, got %q", dashboard.FolderUID)
+		}
+		panels := dashboard.Dashboard.(map[string]any)["panels"].([]any)
+		ids := make([]any, 0, len(panels))
+		for _, panel := range panels {
+			ids = append(ids, panel.(map[string]any)["id"])
+		}
+		return ids
+	}
+
+	t.Run("sends configured panel ids when only another attribute changes", func(t *testing.T) {
+		ids := panelIDs(t, newResourceData(t, stateJSON, cty.StringVal(configuredJSON)))
+		if len(ids) != 2 || ids[0] != float64(7) || ids[1] != float64(42) {
+			t.Fatalf("expected configured panel ids [7 42], got %v", ids)
+		}
+	})
+
+	t.Run("sends configured panel ids when store_dashboard_sha256 is enabled", func(t *testing.T) {
+		orig := StoreDashboardSHA256
+		StoreDashboardSHA256 = true
+		defer func() { StoreDashboardSHA256 = orig }()
+
+		shaState := NormalizeDashboardConfigJSON(configuredJSON)
+		ids := panelIDs(t, newResourceData(t, shaState, cty.StringVal(configuredJSON)))
+		if len(ids) != 2 || ids[0] != float64(7) || ids[1] != float64(42) {
+			t.Fatalf("expected configured panel ids [7 42], got %v", ids)
+		}
+	})
+
+	t.Run("preserves state when raw config differs from state (ignore_changes)", func(t *testing.T) {
+		editedStateJSON := NormalizeDashboardConfigJSON(`{"title":"edited in UI","uid":"test-dashboard","panels":[{"id":7,"type":"text"},{"id":42,"type":"text"}]}`)
+		dashboard, err := makeDashboard(newResourceData(t, editedStateJSON, cty.StringVal(configuredJSON)))
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		model := dashboard.Dashboard.(map[string]any)
+		if got := model["title"]; got != "edited in UI" {
+			t.Fatalf("expected state title %q to be preserved, got %v", "edited in UI", got)
+		}
+	})
+
+	t.Run("falls back to state when raw config is null", func(t *testing.T) {
+		ids := panelIDs(t, newResourceData(t, stateJSON, cty.NilVal))
+		if len(ids) != 2 || ids[0] != nil || ids[1] != nil {
+			t.Fatalf("expected normalized state without panel ids, got %v", ids)
+		}
+	})
+
+	t.Run("falls back to state when config_json is unknown", func(t *testing.T) {
+		ids := panelIDs(t, newResourceData(t, stateJSON, cty.UnknownVal(cty.String)))
+		if len(ids) != 2 || ids[0] != nil || ids[1] != nil {
+			t.Fatalf("expected normalized state without panel ids, got %v", ids)
 		}
 	})
 }
